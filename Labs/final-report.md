@@ -44,7 +44,7 @@
 - **Артем Солодкий** — основна частина React-фронтенду й адмін-панелі, вхід через Entra ID, профіль і блокування користувачів, розширення чату й модерації, локальний вибір демо-акаунтів. [#211](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/211) · [#215](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/215) · [#202](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/202) · [#308](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/308) · [#338](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/338)
 - **Богдан Солонина** —
 - **Даніїл Чернявський** —
-- **Євгеній Остапенко** —
+- **Євгеній Остапенко** — HTTP API чату з тестами безпеки (SEC-003) і бенчмарком опитування (PERF-002), завантаження й обробка зображень оголошень, пропозиції категорій і їх модерація, стійкість входу через Entra ID (таймаут, повтори з jitter), скрипт метрик DORA, перевірка відновлення PostgreSQL після збою. [#212](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/212) · [#218](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/218) · [#274](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/274) · [#304](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/304) · [#307](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/307) · [#333](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/333) · [Есе](reflection_yevhenii_ostapenko.md)
 
 > ### Нотатка «Використання ШІ»
 > - **Інструменти:** Codex (OpenAI), Claude (Anthropic).
