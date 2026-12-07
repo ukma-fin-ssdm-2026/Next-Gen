@@ -190,6 +190,148 @@ def test_development_login_is_rejected_outside_local_development(
     assert "APP_ENV=development" in response.json()["detail"]
 
 
+def _enable_development_login(monkeypatch) -> None:
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DEV_AUTH_ENABLED", "true")
+    app.dependency_overrides.pop(get_entra_oidc_client)
+
+
+def _service_with_admin(repository, admin_email: str) -> AuthService:
+    return AuthService(
+        repository,
+        EntraAuthConfig(tenant_id=TENANT_ID, issuer=ISSUER, audience=CLIENT_ID),
+        admin_emails=frozenset({admin_email}),
+    )
+
+
+def test_development_login_defaults_to_admin_account(
+    auth_http_client,
+    monkeypatch,
+) -> None:
+    """[FR-001] Without dev_account the local login keeps developer@ukma.edu.ua."""
+    client, _, repository, _ = auth_http_client
+    _enable_development_login(monkeypatch)
+    service = _service_with_admin(repository, "developer@ukma.edu.ua")
+    app.dependency_overrides[get_auth_service] = lambda: service
+
+    response = client.get("/api/v1/auth/login", follow_redirects=False)
+
+    assert response.status_code == 307
+    me = client.get("/api/v1/auth/me").json()
+    assert me["email"] == "developer@ukma.edu.ua"
+    assert me["role"] == "ADMIN"
+
+
+def test_development_login_can_sign_in_as_regular_user(
+    auth_http_client,
+    monkeypatch,
+) -> None:
+    """[FR-001] dev_account=user is a second local identity, never an admin."""
+    client, _, repository, _ = auth_http_client
+    _enable_development_login(monkeypatch)
+    service = _service_with_admin(repository, "developer@ukma.edu.ua")
+    app.dependency_overrides[get_auth_service] = lambda: service
+
+    response = client.get(
+        "/api/v1/auth/login?dev_account=user&next=/favorites",
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 307
+    assert response.headers["location"] == "/favorites"
+    me = client.get("/api/v1/auth/me").json()
+    assert me["email"] == "user@ukma.edu.ua"
+    assert me["display_name"] == "Local User"
+    assert me["role"] == "USER"
+
+
+def test_development_accounts_have_distinct_identities(
+    auth_http_client,
+    monkeypatch,
+) -> None:
+    """[FR-001] Switching account produces a different local user."""
+    client, _, repository, _ = auth_http_client
+    _enable_development_login(monkeypatch)
+    service = _service_with_admin(repository, "developer@ukma.edu.ua")
+    app.dependency_overrides[get_auth_service] = lambda: service
+
+    client.get("/api/v1/auth/login?dev_account=admin", follow_redirects=False)
+    admin_id = client.get("/api/v1/auth/me").json()["user_id"]
+    client.get("/api/v1/auth/login?dev_account=user", follow_redirects=False)
+    user_id = client.get("/api/v1/auth/me").json()["user_id"]
+
+    assert admin_id != user_id
+
+
+def test_development_login_rejects_unknown_account(
+    auth_http_client,
+    monkeypatch,
+) -> None:
+    """[FR-001] Unknown dev_account values are an explicit local dev error."""
+    client, _, _, _ = auth_http_client
+    _enable_development_login(monkeypatch)
+
+    response = client.get(
+        "/api/v1/auth/login?dev_account=root",
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 400
+    assert "dev_account" in response.json()["detail"]
+
+
+def test_dev_account_parameter_is_ignored_outside_development(
+    auth_http_client,
+) -> None:
+    """[SEC-001] In normal mode dev_account cannot bypass the Microsoft redirect."""
+    client, _, _, _ = auth_http_client
+
+    response = client.get(
+        "/api/v1/auth/login?dev_account=admin",
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 307
+    assert response.headers["location"].startswith("https://login.microsoftonline.com/")
+    assert client.cookies.get("baraholka_session") is None
+
+
+def test_dev_accounts_endpoint_lists_accounts_only_in_development(
+    auth_http_client,
+    monkeypatch,
+) -> None:
+    """[FR-001] The dev-accounts list is exposed only in local development."""
+    client, _, _, _ = auth_http_client
+
+    disabled = client.get("/api/v1/auth/dev-accounts")
+    assert disabled.status_code == 200
+    assert disabled.json() == {"enabled": False, "accounts": []}
+
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DEV_AUTH_ENABLED", "true")
+    enabled = client.get("/api/v1/auth/dev-accounts")
+    assert enabled.status_code == 200
+    body = enabled.json()
+    assert body["enabled"] is True
+    assert [account["id"] for account in body["accounts"]] == ["admin", "user"]
+    assert body["accounts"][0]["email"] == "developer@ukma.edu.ua"
+
+
+def test_dev_accounts_endpoint_does_not_fail_when_production_flag_is_wrong(
+    auth_http_client,
+    monkeypatch,
+) -> None:
+    """[SEC-001] Misconfiguration is reported as disabled, never as accounts."""
+    client, _, _, _ = auth_http_client
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("DEV_AUTH_ENABLED", "true")
+
+    response = client.get("/api/v1/auth/dev-accounts")
+
+    assert response.status_code == 200
+    assert response.json() == {"enabled": False, "accounts": []}
+
+
 @pytest.mark.parametrize(
     "next_url",
     [

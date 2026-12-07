@@ -29,6 +29,7 @@ import {
   getPublicProfile,
   getSellerListings,
   getSellerContact,
+  getDevAccounts,
   loginUrl,
   logout,
   moderateListing,
@@ -64,6 +65,7 @@ import type {
   Category,
   CategorySuggestion,
   CurrentUser,
+  DevAccount,
   Listing,
   ListingCondition,
   ListingFilters,
@@ -174,6 +176,30 @@ function paramsFromFilters(filters: ListingFilters, categories: Category[]): URL
 function useCurrentLoginUrl(): string {
   const location = useLocation();
   return loginUrl(`${location.pathname}${location.search}${location.hash}`);
+}
+
+/** Локальні тестові акаунти: порожній список, якщо dev-вхід вимкнений (розгорнута версія). */
+function useDevAccounts(): DevAccount[] {
+  const [accounts, setAccounts] = useState<DevAccount[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    getDevAccounts()
+      .then((result) => { if (!cancelled && result.enabled) setAccounts(result.accounts); })
+      .catch(() => { /* без dev-входу інтерфейс працює як зазвичай */ });
+    return () => { cancelled = true; };
+  }, []);
+  return accounts;
+}
+
+function DevLoginLinks({ accounts, returnTo, className }: { accounts: DevAccount[]; returnTo: string; className?: string }) {
+  return (
+    <span className={`dev-login ${className ?? ""}`.trim()} role="group" aria-label="Локальний вхід без Microsoft">
+      <span className="dev-login-label">Dev:</span>
+      {accounts.map((account) => (
+        <a key={account.id} className="button button-ghost compact dev-login-link" href={loginUrl(returnTo, account.id)} title={account.email}>{account.label}</a>
+      ))}
+    </span>
+  );
 }
 
 function App() {
@@ -467,6 +493,8 @@ function Header({ user, authChecked, busy, favoritesCount, onLogout }: {
   const currentLoginUrl = useCurrentLoginUrl();
   const createLoginUrl = loginUrl("/listings/new");
   const location = useLocation();
+  const devAccounts = useDevAccounts();
+  const currentReturnTo = `${location.pathname}${location.search}${location.hash}`;
   const [menuOpen, setMenuOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -541,7 +569,9 @@ function Header({ user, authChecked, busy, favoritesCount, onLogout }: {
           {authChecked && user ? (
             <AccountMenu user={user} busy={busy} onLogout={onLogout} />
           ) : authChecked ? (
-            <a className="button button-ghost compact login-button" href={currentLoginUrl}>Увійти</a>
+            devAccounts.length > 0
+              ? <DevLoginLinks accounts={devAccounts} returnTo={currentReturnTo} className="login-button" />
+              : <a className="button button-ghost compact login-button" href={currentLoginUrl}>Увійти</a>
           ) : (
             <span className="auth-placeholder" aria-label="Перевіряємо авторизацію" />
           )}
@@ -592,7 +622,9 @@ function Header({ user, authChecked, busy, favoritesCount, onLogout }: {
           {authChecked && user ? (
             <button className="button button-light" disabled={busy} onClick={() => { closeMenu(); onLogout(); }}>Вийти</button>
           ) : authChecked ? (
-            <a className="button button-primary" href={currentLoginUrl}>Увійти з Microsoft</a>
+            devAccounts.length > 0
+              ? <DevLoginLinks accounts={devAccounts} returnTo={currentReturnTo} />
+              : <a className="button button-primary" href={currentLoginUrl}>Увійти з Microsoft</a>
           ) : null}
         </div>
       </aside>

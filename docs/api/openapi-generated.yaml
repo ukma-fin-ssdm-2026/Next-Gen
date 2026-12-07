@@ -1752,6 +1752,22 @@ paths:
             application/json:
               example:
                 detail: База даних тимчасово недоступна. Спробуйте за кілька секунд.
+  /api/v1/auth/dev-accounts:
+    get:
+      tags:
+      - Authentication
+      summary: Доступні локальні тестові акаунти
+      description: Повертає enabled=true і список акаунтів лише в локальному development-режимі
+        (DEV_AUTH_ENABLED=true та APP_ENV=development). В інших випадках повертає
+        enabled=false без акаунтів і без помилки.
+      operationId: dev_accounts_api_v1_auth_dev_accounts_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevAccountsResponse'
   /api/v1/auth/login:
     get:
       tags:
@@ -1770,6 +1786,19 @@ paths:
           description: Внутрішній маршрут для повернення після входу
           title: Next
         description: Внутрішній маршрут для повернення після входу
+      - name: dev_account
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 32
+          - type: 'null'
+          description: 'Лише локальний dev-режим: admin (за замовчуванням) або user.
+            Поза ним параметр ігнорується.'
+          title: Dev Account
+        description: 'Лише локальний dev-режим: admin (за замовчуванням) або user.
+          Поза ним параметр ігнорується.'
       responses:
         '307':
           description: Successful Response
@@ -4578,6 +4607,43 @@ components:
       - display_name
       - role
       title: CurrentUserResponse
+    DevAccountResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: Значення параметра dev_account
+        label:
+          type: string
+          title: Label
+          description: Підпис акаунта для інтерфейсу
+        email:
+          type: string
+          title: Email
+          description: Адреса тестового акаунта
+      type: object
+      required:
+      - id
+      - label
+      - email
+      title: DevAccountResponse
+      description: Локальний тестовий акаунт для входу без Microsoft.
+    DevAccountsResponse:
+      properties:
+        enabled:
+          type: boolean
+          title: Enabled
+          description: true лише в локальному development-режимі
+        accounts:
+          items:
+            $ref: '#/components/schemas/DevAccountResponse'
+          type: array
+          title: Accounts
+      type: object
+      required:
+      - enabled
+      title: DevAccountsResponse
+      description: Чи ввімкнено локальний вхід і які тестові акаунти доступні.
     ErrorResponse:
       properties:
         detail:

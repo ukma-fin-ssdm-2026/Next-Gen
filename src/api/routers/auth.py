@@ -37,7 +37,12 @@ from src.api.deps import (
 )
 from src.api.schemas.listings import ApiValidationErrorResponse, ErrorResponse
 from src.api.schemas.support import BlockedStatusResponse
-from src.api.schemas.users import CurrentUserResponse, ProfileUpdate
+from src.api.schemas.users import (
+    CurrentUserResponse,
+    DevAccountResponse,
+    DevAccountsResponse,
+    ProfileUpdate,
+)
 from src.config import ConfigurationError, EntraSettings, development_auth_enabled
 from src.domain.activity import ActivityType
 from src.services.activity import ActivityLogService
@@ -57,6 +62,25 @@ from src.services.profile import ProfileService
 MAX_AVATAR_FILE_SIZE_BYTES = 10 * 1024 * 1024
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+# Локальні тестові акаунти для входу без Microsoft (лише APP_ENV=development).
+# Роль визначає ADMIN_EMAILS: у .env.development там лише developer@ukma.edu.ua,
+# тож «user» завжди звичайний користувач.
+DEV_ACCOUNTS: dict[str, tuple[UUID, str, str, str]] = {
+    "admin": (
+        UUID("00000000-0000-0000-0000-000000000002"),
+        "developer@ukma.edu.ua",
+        "Local Developer",
+        "Адміністратор",
+    ),
+    "user": (
+        UUID("00000000-0000-0000-0000-000000000003"),
+        "user@ukma.edu.ua",
+        "Local User",
+        "Звичайний користувач",
+    ),
+}
+DEFAULT_DEV_ACCOUNT = "admin"
 
 BlockedNoticeCookie = Annotated[
     str | None,
@@ -109,16 +133,25 @@ def _development_login_response(
     sessions: InMemoryAuthSessionStore,
     service: AuthService,
     return_to: str | None,
+    dev_account: str | None = None,
 ) -> RedirectResponse:
     """Creates a normal server-side session without contacting Entra locally."""
+    account = DEV_ACCOUNTS.get(dev_account or DEFAULT_DEV_ACCOUNT)
+    if account is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Невідомий dev_account: допустимі значення "
+            + ", ".join(DEV_ACCOUNTS),
+        )
+    object_id, email, display_name, _ = account
     claims = VerifiedEntraClaims(
         tenant_id=settings.tenant_id,
-        object_id=UUID("00000000-0000-0000-0000-000000000002"),
+        object_id=object_id,
         issuer=settings.issuer,
         audience=settings.client_id,
         expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
-        email="developer@ukma.edu.ua",
-        display_name="Local Developer",
+        email=email,
+        display_name=display_name,
     )
     current_user = service.authenticate_verified_claims(claims)
     response = RedirectResponse(
@@ -135,6 +168,34 @@ def _development_login_response(
         path="/",
     )
     return response
+
+
+@router.get(
+    "/dev-accounts",
+    response_model=DevAccountsResponse,
+    summary="Доступні локальні тестові акаунти",
+    description=(
+        "Повертає enabled=true і список акаунтів лише в локальному development-"
+        "режимі (DEV_AUTH_ENABLED=true та APP_ENV=development). В інших випадках "
+        "повертає enabled=false без акаунтів і без помилки."
+    ),
+)
+def dev_accounts(
+    settings: EntraSettings = Depends(get_entra_settings),
+) -> DevAccountsResponse:
+    try:
+        enabled = development_auth_enabled(settings)
+    except ConfigurationError:
+        enabled = False
+    if not enabled:
+        return DevAccountsResponse(enabled=False)
+    return DevAccountsResponse(
+        enabled=True,
+        accounts=[
+            DevAccountResponse(id=key, label=label, email=email)
+            for key, (_, email, _, label) in DEV_ACCOUNTS.items()
+        ],
+    )
 
 
 @router.get(
@@ -155,6 +216,16 @@ def login(
             description="Внутрішній маршрут для повернення після входу",
         ),
     ] = None,
+    dev_account: Annotated[
+        str | None,
+        Query(
+            max_length=32,
+            description=(
+                "Лише локальний dev-режим: admin (за замовчуванням) або user. "
+                "Поза ним параметр ігнорується."
+            ),
+        ),
+    ] = None,
     settings: EntraSettings = Depends(get_entra_settings),
     oidc: EntraOidcClient = Depends(get_entra_oidc_client),
     flows: InMemoryOidcFlowStore = Depends(get_oidc_flow_store),
@@ -168,6 +239,7 @@ def login(
                 sessions,
                 service,
                 return_to,
+                dev_account,
             )
     except ConfigurationError as exc:
         raise HTTPException(

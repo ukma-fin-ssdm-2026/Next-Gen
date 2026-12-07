@@ -299,6 +299,9 @@ footer p { max-width: 760px; margin: 0; color: rgba(255,255,255,0.52); font-size
 .drawer-nav a:hover { background: #e8eefb; }
 .drawer-nav a.active { background: var(--brand); color: #fff; }
 .drawer-foot { margin-top: auto; display: grid; }
+.dev-login { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.dev-login-label { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #6b7a99; }
+.drawer-foot .dev-login { margin-top: 12px; }
 body.menu-open { overflow: hidden; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid rgba(44, 95, 184, 0.45); outline-offset: 2px; }
 .hero a:focus-visible, .hero button:focus-visible { outline-color: var(--brand); }

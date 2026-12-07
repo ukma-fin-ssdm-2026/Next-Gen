@@ -9,6 +9,17 @@ export interface CurrentUser {
   contact?: string | null;
 }
 
+export interface DevAccount {
+  id: string;
+  label: string;
+  email: string;
+}
+
+export interface DevAccounts {
+  enabled: boolean;
+  accounts: DevAccount[];
+}
+
 export interface PublicProfile {
   user_id: string;
   display_name: string;
