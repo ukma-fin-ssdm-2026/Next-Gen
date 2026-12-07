@@ -41,7 +41,7 @@
 
 ## 5. Хто що зробив
 
-- **Артем Солодкий** — основна частина React-фронтенду, вхід через Entra ID, розширення чату й модерації, readiness API та аналіз DORA. Додав локальний вибір демо-акаунтів. [#202](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/202) · [#308](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/308) · [#290](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/290) · [#312](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/312) · [`4791a58`](https://github.com/ukma-fin-ssdm-2026/Next-Gen/commit/4791a58bbcd5bf9a1cf7d2a1979bbcb522ae959a)
+- **Артем Солодкий** — основна частина React-фронтенду й адмін-панелі, вхід через Entra ID, профіль і блокування користувачів, розширення чату й модерації, локальний вибір демо-акаунтів. [#211](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/211) · [#215](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/215) · [#202](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/202) · [#308](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/308) · [#338](https://github.com/ukma-fin-ssdm-2026/Next-Gen/pull/338)
 - **Богдан Солонина** —
 - **Даніїл Чернявський** —
 - **Євгеній Остапенко** —
