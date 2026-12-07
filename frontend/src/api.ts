@@ -24,6 +24,7 @@ import type {
   ChatMessage,
   ChatMessagePage,
   ChatStartResult,
+  DevAccounts,
   OwnSellerReview,
   PublicProfile,
   SellerContact,
@@ -116,10 +117,17 @@ async function apiFetchWithHeaders<T>(path: string, init?: RequestInit): Promise
   return { data: (await response.json()) as T, headers: response.headers };
 }
 
-export function loginUrl(returnTo?: string): string {
+export function loginUrl(returnTo?: string, devAccount?: string): string {
   const baseUrl = `${API_ROOT}/auth/login`;
-  if (!returnTo) return baseUrl;
-  return `${baseUrl}?${new URLSearchParams({ next: returnTo }).toString()}`;
+  const params = new URLSearchParams();
+  if (returnTo) params.set("next", returnTo);
+  if (devAccount) params.set("dev_account", devAccount);
+  const query = params.toString();
+  return query ? `${baseUrl}?${query}` : baseUrl;
+}
+
+export function getDevAccounts(): Promise<DevAccounts> {
+  return apiFetch<DevAccounts>("/auth/dev-accounts");
 }
 
 export function getCurrentUser(): Promise<CurrentUser> {

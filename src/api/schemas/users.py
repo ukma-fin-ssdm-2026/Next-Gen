@@ -18,6 +18,21 @@ class CurrentUserResponse(BaseModel):
     )
 
 
+class DevAccountResponse(BaseModel):
+    """Локальний тестовий акаунт для входу без Microsoft."""
+
+    id: str = Field(..., description="Значення параметра dev_account")
+    label: str = Field(..., description="Підпис акаунта для інтерфейсу")
+    email: str = Field(..., description="Адреса тестового акаунта")
+
+
+class DevAccountsResponse(BaseModel):
+    """Чи ввімкнено локальний вхід і які тестові акаунти доступні."""
+
+    enabled: bool = Field(..., description="true лише в локальному development-режимі")
+    accounts: list[DevAccountResponse] = Field(default_factory=list)
+
+
 class ProfileUpdate(BaseModel):
     """Часткове оновлення профілю: передані поля змінюються (FR-014)."""
 
