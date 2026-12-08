@@ -24,3 +24,16 @@ def test_auth_session_expires() -> None:
     token = store.create(uuid4())
 
     assert store.resolve(token) is None
+
+
+def test_abandoned_oidc_flows_are_purged_on_next_save() -> None:
+    """[TP-AUTH-03] [FR-001] [SEC-001]
+    Покинуті OIDC flow видаляються зі сховища, а не накопичуються (REL-07).
+    """
+    store = InMemoryOidcFlowStore(ttl_seconds=0)
+    for index in range(50):
+        store.save(f"abandoned-{index}", {"state": f"abandoned-{index}"})
+
+    store.save("latest", {"state": "latest"})
+
+    assert len(store._flows) == 1

@@ -23,10 +23,12 @@ class InMemoryOidcFlowStore:
         self._lock = Lock()
 
     def save(self, state: str, flow: dict[str, Any]) -> None:
+        now = time.monotonic()
         with self._lock:
+            self._purge_expired(now)
             self._flows[state] = _ExpiringValue(
                 value=flow,
-                expires_at=time.monotonic() + self._ttl_seconds,
+                expires_at=now + self._ttl_seconds,
             )
 
     def pop(self, state: str) -> dict[str, Any] | None:
@@ -35,6 +37,12 @@ class InMemoryOidcFlowStore:
         if item is None or item.expires_at <= time.monotonic():
             return None
         return item.value
+
+    def _purge_expired(self, now: float) -> None:
+        """Прибирає покинуті потоки, щоб словник не ріс без меж (REL-07)."""
+        expired = [key for key, item in self._flows.items() if item.expires_at <= now]
+        for key in expired:
+            del self._flows[key]
 
 
 class InMemoryAuthSessionStore:
