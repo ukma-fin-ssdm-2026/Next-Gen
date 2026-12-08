@@ -1,7 +1,7 @@
 # Фінальний звіт — «Барахолка НаУКМА»
 
 **Курс:** Методи розробки програмних систем · **Команда:** Next-Gen  
-**Здача:** 8 грудня 2026 · **Стан реалізації:** `main` на [`ad86905`](https://github.com/ukma-fin-ssdm-2026/Next-Gen/commit/ad869058ce7fcb5086b8d9c4050c3b6c94fc1595) (злиття PR #338)
+**Здача:** 8 грудня 2026 · **Стан реалізації:** реліз [`v1.2.0`](https://github.com/ukma-fin-ssdm-2026/Next-Gen/releases/tag/v1.2.0)
 
 ## 1. Що зроблено
 
@@ -17,7 +17,7 @@
 
 ## 2. Як запустити й перевірити
 
-- **Онлайн:** [«Барахолка НаУКМА»](https://baraholka-naukma.duckdns.org) · [готовність API та БД](https://baraholka-naukma.duckdns.org/health/ready) · [Swagger UI](https://ukma-fin-ssdm-2026.github.io/Next-Gen/). Readiness і Swagger повернули HTTP 200 під час перевірки 07.12.2026. Окремо не звіряли, який коміт розгорнуто на сервері.
+- **Онлайн:** [«Барахолка НаУКМА»](https://baraholka-naukma.duckdns.org) · [готовність API та БД](https://baraholka-naukma.duckdns.org/health/ready) · [Swagger UI](https://ukma-fin-ssdm-2026.github.io/Next-Gen/). Readiness і Swagger повернули HTTP 200 під час перевірки 07.12.2026. Станом на 08.12.2026 `/health` повертає версію `1.2.0`, тобто на сервері розгорнуто реліз.
 - **Локально:** встановіть Python 3.12+, Node.js 24 і залежності за [README](../README.md#швидкий-запуск-та-перевірки-якості-коду). Завантажте змінні з `.env.development` за інструкцією в README й запустіть API командою `python -m uvicorn src.api.main:app --reload --port 8000`, а клієнт — `npm ci` і `npm run dev` у `frontend/`. Для сценаріїв зі збереженням даних запустіть PostgreSQL і міграції за інструкцією в README.
 - **Акаунти демо:** за `APP_ENV=development` і `DEV_AUTH_ENABLED=true` доступні кнопки **Dev: Адміністратор** (`developer@ukma.edu.ua`) і **Dev: Звичайний користувач** (`user@ukma.edu.ua`). Для паралельних сесій відкрийте різні профілі браузера. Для онлайн-демо потрібні реальні облікові записи НаУКМА, а роль адміністратора визначається конфігурацією розгортання. [Локальний запуск і ролі](../README.md#швидкий-запуск-та-перевірки-якості-коду)
 - **Демо:** відкрити каталог як гість, увійти й створити оголошення з фото, з іншого акаунта додати оголошення в обране та написати продавцю, подати скаргу на тестове повідомлення й показати її в адмінці. [Тестові дані](../docs/testing/test-data.md) · [Користувацькі сценарії](../docs/requirements/use-cases.md)
@@ -27,10 +27,10 @@
 | Доказ | Що підтверджує |
 |---|---|
 | Локальні перевірки перед злиттям PR #338 (`4791a58`) | Пройшли **понад 600 тестів Python** без збоїв, **17 тестів фронтенду**, покриття `src/` — **понад 93%** за порога 85%. Повторно згенерований OpenAPI збігається з репозиторієм. |
-| [Останній зелений CI `main`](https://github.com/ukma-fin-ssdm-2026/Next-Gen/actions/runs/47906235194) · [артефакт покриття](https://github.com/ukma-fin-ssdm-2026/Next-Gen/actions/runs/47906235194#artifacts) | Прогін CI #685 для `ad86905` (злиття PR #338) завершився успішно: тести, перевірка міграцій PostgreSQL 16 і тести надійності. PR #338 також пройшов Quality Gate SonarQube Cloud. |
+| [Зелений CI `main` для `ad86905`](https://github.com/ukma-fin-ssdm-2026/Next-Gen/actions/runs/47906235194) · [артефакт покриття](https://github.com/ukma-fin-ssdm-2026/Next-Gen/actions/runs/47906235194#artifacts) | Прогін CI #685 для `ad86905` (злиття PR #338) завершився успішно: тести, перевірка міграцій PostgreSQL 16 і тести надійності. PR #338 також пройшов Quality Gate SonarQube Cloud. |
 | [Статичний аналіз](../docs/code-quality/static-analysis.md) · [Тест-план](../docs/validation/test-plan.md) · [Огляди](../docs/validation/review-log.md) | Результати Bandit, ручна перевірка доступу до контактів продавця (`SA-01`, виправлено й покрито регресійним тестом), сценарії приймання й огляд ШІ-коду. |
 | [SonarQube Cloud до/після](../docs/refactoring/sonarcloud-report.md) | Code Smells **29 → 0**, оцінка безпеки **C → A**, дублювання **16,3% → 0,2%** у зафіксованих зрізах. Звіт пояснює вплив виключення згенерованого покриття та виправлень. |
-| [Тег SemVer `v1.1.0`](https://github.com/ukma-fin-ssdm-2026/Next-Gen/tree/v1.1.0) · [CHANGELOG](../CHANGELOG.md) | Позначений реліз Lab 8. Зміни після тега, включно з локальним вибором демо-акаунтів, ще потребують фінального релізного тега. |
+| [Тег SemVer `v1.2.0`](https://github.com/ukma-fin-ssdm-2026/Next-Gen/releases/tag/v1.2.0) · [CHANGELOG](../CHANGELOG.md) | Фінальний реліз 1.2.0: чат, оцінки продавців, скарги на повідомлення, виправлення REL-01, REL-02, REL-03, REL-05, REL-06, REL-07 і вибір демо-акаунтів. Попередній реліз — `v1.1.0` (Lab 8). |
 | [Звіт про надійність](../docs/reliability/reliability-report.md) · [Прогін PostgreSQL у CI для `ad86905`](https://github.com/ukma-fin-ssdm-2026/Next-Gen/actions/runs/47906235194/job/146931397998) | Після аварійного перезапуску PostgreSQL усі **3/3** підтверджені записи повернулися в межах ліміту 300 с (REL-001, крок CI пройшов). [Резервне копіювання й відновлення](../docs/operations/backup-restore.md). |
 | [Звіт DORA](../docs/ci-cd/dora-summary.md) · [Публікація образу для `ad86905`](https://github.com/ukma-fin-ssdm-2026/Next-Gen/actions/runs/47907884781) | Історія доставки змін через CI та окрема публікація образу, прив’язаного до SHA, у GHCR. |
 
