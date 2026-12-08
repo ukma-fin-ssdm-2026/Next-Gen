@@ -141,7 +141,8 @@
   `BLUR_SAMPLE`. Техніка: Extract Function, Replace Magic Number with Symbolic
   Constant.
 
-[Unreleased]: https://github.com/ukma-fin-ssdm-2026/Next-Gen/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/ukma-fin-ssdm-2026/Next-Gen/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/ukma-fin-ssdm-2026/Next-Gen/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ukma-fin-ssdm-2026/Next-Gen/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/ukma-fin-ssdm-2026/Next-Gen/releases/tag/v1.0.0
 
