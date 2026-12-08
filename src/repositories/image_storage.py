@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable, Sequence, Sized
 from dataclasses import dataclass
 from datetime import datetime
 import io
+import logging
 from pathlib import Path
 import re
 from typing import Any, Protocol
@@ -21,6 +22,8 @@ from src.domain.listings import (
     ListingImage,
     utc_now,
 )
+
+logger = logging.getLogger(__name__)
 
 # Реєструємо HEIF/HEIC декодер для Pillow
 pillow_heif.register_heif_opener()
@@ -450,7 +453,7 @@ class BaseImageStorage:
         try:
             self._delete_blob(key)
         except (OSError, InvalidListingImageError):
-            pass
+            logger.warning("Не вдалося видалити файл зображення %s", key, exc_info=True)
 
     def get_images(self, listing_id: UUID) -> list[ListingImage]:
         return list(self._listing_images.get(listing_id, []))
