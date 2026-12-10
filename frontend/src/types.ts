@@ -108,6 +108,41 @@ export interface Category {
 export interface SellerContact {
   listing_id: string;
   contact: string;
+  /** `@username` продавця, якщо Telegram прив'язано й не приховано. */
+  telegram?: string | null;
+}
+
+export interface TelegramState {
+  available: boolean;
+  bot_username: string | null;
+  linked: boolean;
+  username: string | null;
+  contact_hidden: boolean;
+}
+
+export interface NotificationSettings {
+  email_available: boolean;
+  email: string;
+  email_enabled: boolean;
+  telegram_enabled: boolean;
+  telegram: TelegramState;
+}
+
+export interface NotificationSettingsUpdate {
+  email_enabled?: boolean;
+  telegram_enabled?: boolean;
+  telegram_contact_hidden?: boolean;
+}
+
+/** Дані, які повертає Telegram Login Widget; підпис перевіряє сервер. */
+export interface TelegramLoginData {
+  id: number;
+  auth_date: number;
+  hash: string;
+  first_name?: string;
+  last_name?: string;
+  username?: string;
+  photo_url?: string;
 }
 
 export interface ListingFilters {

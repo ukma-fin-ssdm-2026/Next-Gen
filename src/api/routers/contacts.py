@@ -21,6 +21,7 @@ router = APIRouter(prefix="/listings", tags=["Contacts"])
 @router.get(
     "/{listing_id}/contact",
     response_model=SellerContactResponse,
+    response_model_exclude_none=True,
     summary="Отримати контакт продавця",
     description=(
         "Повертає контакт продавця активного оголошення автентифікованому "
@@ -47,4 +48,8 @@ def get_seller_contact(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
         ) from exc
     response.headers["Cache-Control"] = "no-store"
-    return SellerContactResponse(listing_id=contact.listing_id, contact=contact.contact)
+    return SellerContactResponse(
+        listing_id=contact.listing_id,
+        contact=contact.contact,
+        telegram=contact.telegram,
+    )

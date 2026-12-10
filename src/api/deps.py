@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from src.config import (
     ConfigurationError,
     EntraSettings,
+    NotificationSettings,
     get_admin_emails,
     get_image_storage_dir,
     get_review_min_count_to_display,
@@ -22,6 +23,8 @@ from src.config import (
 from src.domain.conversations import ChatSettings
 from src.domain.users import CurrentUser
 from src.integrations.entra import EntraOidcClient, MsalEntraOidcClient
+from src.integrations.mailer import SmtpSender
+from src.integrations.telegram import TelegramSender
 from src.repositories.categories import InMemoryCategoryRepository
 from src.repositories.conversations import InMemoryConversationRepository
 from src.repositories.category_suggestions import (
@@ -31,6 +34,7 @@ from src.repositories.favorites import InMemoryFavoriteRepository
 from src.repositories.image_storage import ImageStorage, LocalImageStorage
 from src.repositories.listings import InMemoryListingRepository
 from src.repositories.moderation import InMemoryModerationActionRepository
+from src.repositories.notification_throttle import InMemoryNotificationThrottle
 from src.repositories.users import InMemoryUserRepository
 from src.services.auth import (
     AuthService,
@@ -60,6 +64,7 @@ from src.services.feedback import FeedbackService
 from src.services.listings import ListingService
 from src.services.message_reports import MessageReportService
 from src.services.moderation import ModerationService
+from src.services.notifications import NotificationService
 from src.services.profile import ProfileService
 from src.services.seller_reviews import SellerReviewService
 from src.services.user_moderation import UserModerationService
@@ -93,6 +98,7 @@ _inmem_message_report_repository = InMemoryMessageReportRepository()
 _inmem_feedback_repository = InMemoryFeedbackRepository()
 _inmem_activity_repository = InMemoryActivityRepository()
 _inmem_conversation_repository = InMemoryConversationRepository()
+_inmem_notification_throttle = InMemoryNotificationThrottle()
 _inmem_seller_reviews = InMemorySellerReviewRepository()
 
 SESSION_COOKIE_NAME = "baraholka_session"
@@ -271,7 +277,9 @@ def get_contact_service(
     session: DbSession = None,
 ) -> SellerContactService:
     """Повертає Seller Contact Service, що читає те саме сховище оголошень."""
-    return SellerContactService(get_listing_repository(session))
+    return SellerContactService(
+        get_listing_repository(session), get_user_repository(session)
+    )
 
 
 def get_moderation_service(
@@ -402,6 +410,33 @@ def get_conversation_repository(session: DbSession = None):
     return _inmem_conversation_repository
 
 
+def get_notification_throttle(session: DbSession = None):
+    """Повертає PostgreSQL або in-memory ліміт частоти сповіщень."""
+    if session is not None:
+        from src.repositories.postgres_notification_throttle import (
+            PostgresNotificationThrottle,
+        )
+
+        return PostgresNotificationThrottle(session)
+    return _inmem_notification_throttle
+
+
+def get_notification_service(session: DbSession = None) -> NotificationService:
+    """Повертає сервіс сповіщень; канали вмикаються змінними `SMTP_*`/`TELEGRAM_*`."""
+    settings = NotificationSettings.from_env()
+    return NotificationService(
+        get_user_repository(session),
+        get_notification_throttle(session),
+        settings,
+        email=SmtpSender(settings) if settings.email_enabled else None,
+        telegram=(
+            TelegramSender(settings.telegram_bot_token)
+            if settings.telegram_enabled
+            else None
+        ),
+    )
+
+
 def get_conversation_service(session: DbSession = None) -> ConversationService:
     """Повертає сервіс чату; ліміти й строк зберігання читаються з `CHAT_*`."""
     return ConversationService(
@@ -410,6 +445,7 @@ def get_conversation_service(session: DbSession = None) -> ConversationService:
         get_user_repository(session),
         get_activity_service(session),
         ChatSettings.from_env(),
+        notifier=get_notification_service(session),
     )
 
 

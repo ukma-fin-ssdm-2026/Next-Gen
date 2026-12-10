@@ -17,9 +17,11 @@
 не пишеться ні в журнал дій, ні в тексти винятків.
 """
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Protocol
 from uuid import UUID
 
 from src.domain.activity import ActivityType
@@ -48,6 +50,17 @@ from src.repositories.conversations import ConversationRepository
 from src.repositories.listings import ListingRepository
 from src.repositories.users import UserRepository
 from src.services.activity import ActivityLogService
+
+logger = logging.getLogger(__name__)
+
+
+class MessageNotifier(Protocol):
+    """Сповіщає співрозмовника про нове повідомлення (email, Telegram)."""
+
+    def notify_new_message(
+        self, sender: CurrentUser, recipient_id: UUID, conversation_id: UUID
+    ) -> bool: ...
+
 
 MESSAGES_PAGE_DEFAULT = 50
 REPLY_PREVIEW_LENGTH = 140
@@ -174,6 +187,7 @@ class ConversationService:
         activity: ActivityLogService,
         settings: ChatSettings | None = None,
         clock: Callable[[], datetime] = utc_now,
+        notifier: "MessageNotifier | None" = None,
     ) -> None:
         self._conversations = conversations
         self._listings = listings
@@ -181,6 +195,22 @@ class ConversationService:
         self._activity = activity
         self._settings = settings or ChatSettings()
         self._clock = clock
+        self._notifier = notifier
+
+    def _notify_recipient(
+        self, actor: CurrentUser | None, conversation: Conversation
+    ) -> None:
+        """Сповіщає співрозмовника; збій сповіщення не ламає надсилання."""
+        if self._notifier is None or actor is None:
+            return
+        low, high = conversation.user_low_id, conversation.user_high_id
+        recipient_id = high if actor.user_id == low else low
+        try:
+            self._notifier.notify_new_message(
+                actor, recipient_id, conversation.conversation_id
+            )
+        except Exception:  # noqa: BLE001 - сповіщення другорядні
+            logger.exception("Не вдалося поставити сповіщення в чергу")
 
     # -- зміни ----------------------------------------------------------------
 
@@ -217,6 +247,7 @@ class ConversationService:
                 # count_conversations_started_since визначає, хто її почав.
                 first_at=now if created else None,
             )
+        self._notify_recipient(actor, conversation)
         if created:
             self._activity.record(
                 actor,
@@ -257,6 +288,7 @@ class ConversationService:
                 listing_id,
                 reply_to_id=reply_to_id,
             )
+        self._notify_recipient(actor, conversation)
         return self._message_view(message, user_id)
 
     def mark_read(

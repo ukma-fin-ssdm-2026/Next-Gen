@@ -149,3 +149,62 @@ class EntraSettings:
             frontend_url=frontend_url,
             session_cookie_secure=cookie_secure,
         )
+
+
+@dataclass(frozen=True)
+class NotificationSettings:
+    """Канали сповіщень про нові повідомлення; кожен канал вмикається змінними.
+
+    Без `SMTP_HOST` не надсилається email, без `TELEGRAM_BOT_TOKEN` — Telegram.
+    """
+
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_starttls: bool = True
+    telegram_bot_token: str = ""
+    telegram_bot_username: str = ""
+    min_interval_seconds: int = 600
+    app_url: str = "http://localhost:5173"
+
+    @property
+    def email_enabled(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from)
+
+    @property
+    def telegram_enabled(self) -> bool:
+        return bool(self.telegram_bot_token and self.telegram_bot_username)
+
+    @classmethod
+    def from_env(cls) -> "NotificationSettings":
+        def _int(name: str, default: int, minimum: int) -> int:
+            raw = os.getenv(name, str(default)).strip()
+            try:
+                value = int(raw)
+            except ValueError:
+                raise ConfigurationError(f"{name} має бути цілим числом") from None
+            if value < minimum:
+                raise ConfigurationError(f"{name} має бути не менше {minimum}")
+            return value
+
+        starttls = os.getenv("SMTP_STARTTLS", "true").strip().casefold()
+        if starttls not in {"1", "true", "yes", "0", "false", "no"}:
+            raise ConfigurationError("SMTP_STARTTLS має бути true або false")
+        return cls(
+            smtp_host=os.getenv("SMTP_HOST", "").strip(),
+            smtp_port=_int("SMTP_PORT", 587, 1),
+            smtp_user=os.getenv("SMTP_USER", "").strip(),
+            smtp_password=os.getenv("SMTP_PASSWORD", ""),
+            smtp_from=os.getenv("SMTP_FROM", "").strip(),
+            smtp_starttls=starttls in {"1", "true", "yes"},
+            telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
+            telegram_bot_username=os.getenv("TELEGRAM_BOT_USERNAME", "")
+            .strip()
+            .lstrip("@"),
+            min_interval_seconds=_int("NOTIFY_MIN_INTERVAL_SECONDS", 600, 0),
+            app_url=os.getenv("FRONTEND_URL", "http://localhost:5173")
+            .strip()
+            .rstrip("/"),
+        )

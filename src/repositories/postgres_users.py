@@ -39,6 +39,12 @@ class PostgresUserRepository:
         row = self._session.execute(stmt).scalar_one_or_none()
         return user_row_to_domain(row) if row else None
 
+    def get_by_telegram_id(self, telegram_id: int) -> User | None:
+        """Шукає користувача, до якого прив'язано цей Telegram-акаунт."""
+        stmt = select(UserRow).where(UserRow.telegram_id == telegram_id)
+        row = self._session.execute(stmt).scalar_one_or_none()
+        return user_row_to_domain(row) if row else None
+
     def list_blocked(self) -> list[User]:
         """Повертає заблокованих користувачів від найновішого блокування."""
         stmt = (

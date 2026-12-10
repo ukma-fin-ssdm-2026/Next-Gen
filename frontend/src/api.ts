@@ -27,7 +27,10 @@ import type {
   DevAccounts,
   OwnSellerReview,
   PublicProfile,
+  NotificationSettings,
+  NotificationSettingsUpdate,
   SellerContact,
+  TelegramLoginData,
   SellerRating,
   UploadedImage,
 } from "./types";
@@ -232,6 +235,22 @@ export function removeFavorite(listingId: string): Promise<void> {
 
 export function getSellerContact(listingId: string): Promise<SellerContact> {
   return apiFetch<SellerContact>(`/listings/${segment(listingId)}/contact`);
+}
+
+export function getNotificationSettings(): Promise<NotificationSettings> {
+  return apiFetch<NotificationSettings>("/me/notifications");
+}
+
+export function updateNotificationSettings(payload: NotificationSettingsUpdate): Promise<NotificationSettings> {
+  return apiFetch<NotificationSettings>("/me/notifications", { method: "PATCH", body: JSON.stringify(payload) });
+}
+
+export function linkTelegram(data: TelegramLoginData): Promise<NotificationSettings> {
+  return apiFetch<NotificationSettings>("/me/telegram", { method: "PUT", body: JSON.stringify(data) });
+}
+
+export function unlinkTelegram(): Promise<NotificationSettings> {
+  return apiFetch<NotificationSettings>("/me/telegram", { method: "DELETE" });
 }
 
 export function moderateListing(listingId: string, reason: string): Promise<void> {

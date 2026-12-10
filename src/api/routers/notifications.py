@@ -1,0 +1,150 @@
+"""Налаштування сповіщень і прив'язка Telegram власного акаунта."""
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+
+from src.api.deps import get_notification_service, require_current_user
+from src.api.schemas.listings import ApiValidationErrorResponse, ErrorResponse
+from src.api.schemas.notifications import (
+    NotificationSettingsResponse,
+    NotificationSettingsUpdate,
+    TelegramLoginPayload,
+    TelegramState,
+)
+from src.domain.exceptions import ProfileNotFoundError
+from src.domain.notifications import (
+    InvalidTelegramLoginError,
+    TelegramAlreadyLinkedError,
+    TelegramNotConfiguredError,
+)
+from src.domain.users import CurrentUser, User
+from src.services.notifications import NotificationService
+
+router = APIRouter(prefix="/me", tags=["Notifications"])
+
+_RESPONSES = {
+    401: {"model": ErrorResponse, "description": "Немає валідної сесії"},
+    403: {"model": ErrorResponse, "description": "Обліковий запис заблоковано"},
+    404: {"model": ErrorResponse, "description": "Профіль не знайдено"},
+    422: {"model": ApiValidationErrorResponse, "description": "Validation Error"},
+}
+
+
+def _state(user: User, service: NotificationService) -> NotificationSettingsResponse:
+    return NotificationSettingsResponse(
+        email_available=service.email_available,
+        email=user.email,
+        email_enabled=user.notify_email,
+        telegram_enabled=user.notify_telegram,
+        telegram=TelegramState(
+            available=service.telegram_available,
+            bot_username=service.bot_username,
+            linked=user.telegram_id is not None,
+            username=user.telegram_username,
+            contact_hidden=user.telegram_contact_hidden,
+        ),
+    )
+
+
+def _not_found(exc: ProfileNotFoundError) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+
+
+@router.get(
+    "/notifications",
+    response_model=NotificationSettingsResponse,
+    summary="Налаштування сповіщень",
+    responses=_RESPONSES,
+)
+def get_notifications(
+    response: Response,
+    current_user: CurrentUser = Depends(require_current_user),
+    service: NotificationService = Depends(get_notification_service),
+) -> NotificationSettingsResponse:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return _state(service.get_user(current_user), service)
+    except ProfileNotFoundError as exc:
+        raise _not_found(exc) from exc
+
+
+@router.patch(
+    "/notifications",
+    response_model=NotificationSettingsResponse,
+    summary="Змінити налаштування сповіщень",
+    description=(
+        "Вмикає або вимикає email і Telegram та приховує Telegram у контактах "
+        "оголошень. Передані поля змінюються, відсутні лишаються."
+    ),
+    responses=_RESPONSES,
+)
+def update_notifications(
+    payload: NotificationSettingsUpdate,
+    current_user: CurrentUser = Depends(require_current_user),
+    service: NotificationService = Depends(get_notification_service),
+) -> NotificationSettingsResponse:
+    try:
+        user = service.update_preferences(
+            current_user,
+            notify_email=payload.email_enabled,
+            notify_telegram=payload.telegram_enabled,
+            telegram_contact_hidden=payload.telegram_contact_hidden,
+        )
+    except ProfileNotFoundError as exc:
+        raise _not_found(exc) from exc
+    return _state(user, service)
+
+
+@router.put(
+    "/telegram",
+    response_model=NotificationSettingsResponse,
+    summary="Прив'язати Telegram через Login Widget",
+    description=(
+        "Перевіряє підпис Telegram Login Widget і прив'язує акаунт. Один Telegram "
+        "можна прив'язати лише до одного користувача (409)."
+    ),
+    responses={
+        **_RESPONSES,
+        400: {"model": ErrorResponse, "description": "Підпис хибний або застарілий"},
+        409: {"model": ErrorResponse, "description": "Telegram уже прив'язано"},
+        503: {"model": ErrorResponse, "description": "Telegram-бот не налаштовано"},
+    },
+)
+def link_telegram(
+    payload: TelegramLoginPayload,
+    current_user: CurrentUser = Depends(require_current_user),
+    service: NotificationService = Depends(get_notification_service),
+) -> NotificationSettingsResponse:
+    try:
+        user = service.link_telegram(current_user, payload.model_dump())
+    except TelegramNotConfiguredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
+    except InvalidTelegramLoginError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    except TelegramAlreadyLinkedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
+    except ProfileNotFoundError as exc:
+        raise _not_found(exc) from exc
+    return _state(user, service)
+
+
+@router.delete(
+    "/telegram",
+    response_model=NotificationSettingsResponse,
+    summary="Відв'язати Telegram",
+    responses=_RESPONSES,
+)
+def unlink_telegram(
+    current_user: CurrentUser = Depends(require_current_user),
+    service: NotificationService = Depends(get_notification_service),
+) -> NotificationSettingsResponse:
+    try:
+        user = service.unlink_telegram(current_user)
+    except ProfileNotFoundError as exc:
+        raise _not_found(exc) from exc
+    return _state(user, service)

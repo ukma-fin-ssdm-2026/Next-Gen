@@ -9,6 +9,7 @@ from uuid import UUID
 
 from src.domain.exceptions import ListingNotFoundError, ListingUnauthorizedError
 from src.repositories.listings import ListingRepository
+from src.repositories.users import UserRepository
 
 
 @dataclass(frozen=True)
@@ -17,13 +18,17 @@ class SellerContact:
 
     listing_id: UUID
     contact: str
+    telegram: str | None = None
 
 
 class SellerContactService:
     """Бізнес-правила доступу до контакту незалежно від HTTP-фреймворку."""
 
-    def __init__(self, listings: ListingRepository) -> None:
+    def __init__(
+        self, listings: ListingRepository, users: UserRepository | None = None
+    ) -> None:
         self._listings = listings
+        self._users = users
 
     def get_contact(self, viewer_id: UUID | None, listing_id: UUID) -> SellerContact:
         """Повертає контакт лише ідентифікованому користувачу й лише для ACTIVE."""
@@ -32,4 +37,10 @@ class SellerContactService:
         listing = self._listings.get(listing_id)
         if listing is None or not listing.is_public():
             raise ListingNotFoundError("Оголошення не знайдено")
-        return SellerContact(listing_id=listing.id, contact=listing.contact)
+        telegram = None
+        if self._users is not None:
+            seller = self._users.get_by_id(listing.user_id)
+            telegram = seller.public_telegram_handle() if seller else None
+        return SellerContact(
+            listing_id=listing.id, contact=listing.contact, telegram=telegram
+        )

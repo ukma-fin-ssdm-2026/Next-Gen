@@ -59,6 +59,7 @@ import {
 } from "./SupportPanels";
 import { AdminReviewsPanel, MyRatingCard, SellerRatingBlock } from "./SellerRating";
 import { ChatPage, ContactSellerDialog, MessageIcon, useUnreadCount } from "./Chat";
+import { NotificationsPanel } from "./Notifications";
 import { Pagination, usePaged } from "./Pagination";
 import type {
   BlockedStatus,
@@ -1352,7 +1353,9 @@ function HomePage({ categories, categoryNames, user, favorites, busy, onFavorite
         setTotalListings(total);
         const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
         const fresh = items.filter((item) => Date.parse(item.created_at) >= dayAgo).length;
-        if (fresh > 0) setFreshStat({ value: String(fresh), label: freshLabel(fresh) });
+        // The sample is capped, so a full sample of fresh items means "at least this many".
+        const capped = fresh >= STATS_SAMPLE_SIZE && total > items.length;
+        if (fresh > 0) setFreshStat({ value: capped ? `${fresh}+` : String(fresh), label: freshLabel(fresh) });
         else if (items.length) setFreshStat({ value: formatAge(items[0].created_at), label: "останнє оголошення" });
       })
       .catch((requestError) => onError(errorText(requestError)))
@@ -1620,6 +1623,7 @@ function ListingPage({ user, categoryNames, favorites, busy, onFavorite, onBusy,
   const currentLoginUrl = useCurrentLoginUrl();
   const [listing, setListing] = useState<Listing | null>(null);
   const [contact, setContact] = useState<string | null>(null);
+  const [sellerTelegram, setSellerTelegram] = useState<string | null>(null);
   const [contactState, setContactState] = useState<"idle" | "loading" | "failed">("idle");
   const [loading, setLoading] = useState(true);
   const [confirmingWithdraw, setConfirmingWithdraw] = useState(false);
@@ -1637,11 +1641,12 @@ function ListingPage({ user, categoryNames, favorites, busy, onFavorite, onBusy,
 
   useEffect(() => {
     setContact(null);
+    setSellerTelegram(null);
     if (!userId) { setContactState("idle"); return; }
     let cancelled = false;
     setContactState("loading");
     getSellerContact(listingId)
-      .then((item) => { if (!cancelled) { setContact(item.contact); setContactState("idle"); } })
+      .then((item) => { if (!cancelled) { setContact(item.contact); setSellerTelegram(item.telegram ?? null); setContactState("idle"); } })
       .catch(() => { if (!cancelled) setContactState("failed"); });
     return () => { cancelled = true; };
   }, [listingId, userId]);
@@ -1691,6 +1696,7 @@ function ListingPage({ user, categoryNames, favorites, busy, onFavorite, onBusy,
   const sellerAvatar = isOwner ? user?.avatar_url : seller?.avatar_url;
   const contactParts = unpackContact(contact ?? "");
   const href = contactParts.main ? contactHref(contactParts.main) : null;
+  const telegramHref = sellerTelegram && sellerTelegram.toLowerCase() !== contactParts.main.toLowerCase() ? contactHref(sellerTelegram) : null;
   return (
     <main className="page-main listing-detail-page">
       <Link className="back-link" to="/listings">← До оголошень</Link>
@@ -1760,6 +1766,7 @@ function ListingPage({ user, categoryNames, favorites, busy, onFavorite, onBusy,
               <div className="lot-contact">
                 <span>Контакт</span>
                 {contactParts.main && (href ? <a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">{contactParts.main}</a> : <strong>{contactParts.main}</strong>)}
+                {telegramHref && <a className="lot-telegram" href={telegramHref} target="_blank" rel="noreferrer">{sellerTelegram}</a>}
                 {contactParts.phone && <a href={`tel:${contactParts.phone.replace(/[^\d+]/g, "")}`}>{contactParts.phone}</a>}
                 {contactParts.location && <em className="lot-location">{contactParts.location}</em>}
               </div>
@@ -2047,6 +2054,8 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
           <Link className="button button-text" to="/my">Мої оголошення</Link>
         </div>
       </form>
+
+      <NotificationsPanel onError={onError} onNotice={onNotice} />
 
       {cropFile && cropSrc && (
         <PhotoCropper

@@ -35,6 +35,18 @@ class User:
     created_at: datetime = field(default_factory=utc_now)
     block_reason: str | None = None
     blocked_at: datetime | None = None
+    telegram_id: int | None = None
+    telegram_username: str | None = None
+    telegram_linked_at: datetime | None = None
+    notify_email: bool = True
+    notify_telegram: bool = True
+    telegram_contact_hidden: bool = False
+
+    def public_telegram_handle(self) -> str | None:
+        """`@username` для показу покупцям; None, якщо немає або приховано."""
+        if self.telegram_username and not self.telegram_contact_hidden:
+            return f"@{self.telegram_username}"
+        return None
 
 
 @dataclass(frozen=True)

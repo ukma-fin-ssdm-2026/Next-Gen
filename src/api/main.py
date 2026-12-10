@@ -44,6 +44,7 @@ from src.api.routers import (
     feedback,
     listings,
     moderation,
+    notifications,
     seller_reviews,
     users,
 )
@@ -195,6 +196,7 @@ for _router in (
     message_reports.router,
     feedback.router,
     activity.router,
+    notifications.router,
 ):
     _declare_database_unavailable(_router)
     app.include_router(_router, prefix=API_PREFIX)

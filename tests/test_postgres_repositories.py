@@ -2296,3 +2296,61 @@ def test_postgres_hidden_review_tombstone_and_complete_audit(seller_reviews_post
         ]
         assert audit.moderation_reason == reason
         assert service.set_review(actor, seller.user_id, 5, None)[1]
+
+
+def test_user_telegram_fields_round_trip_and_are_unique(session) -> None:
+    """[FR-014] Telegram-прив'язка й налаштування зберігаються.
+
+    Один Telegram — один акаунт.
+    """
+    repo = PostgresUserRepository(session)
+    linked_at = datetime.now(timezone.utc)
+    saved = repo.save(
+        make_user(
+            telegram_id=9_000_000_001,
+            telegram_username="student",
+            telegram_linked_at=linked_at,
+            notify_email=False,
+            notify_telegram=False,
+            telegram_contact_hidden=True,
+        )
+    )
+    session.flush()
+
+    found = repo.get_by_telegram_id(9_000_000_001)
+    assert found is not None and found.user_id == saved.user_id
+    assert found.telegram_username == "student"
+    assert found.notify_email is False and found.notify_telegram is False
+    assert found.telegram_contact_hidden is True
+    assert repo.get_by_telegram_id(1) is None
+
+    plain = repo.save(make_user())
+    assert plain.notify_email is True and plain.telegram_id is None
+    with pytest.raises(IntegrityError), session.begin_nested():
+        repo.save(make_user(telegram_id=9_000_000_001))
+        session.flush()
+
+
+@requires_postgres
+def test_pg_notification_throttle_is_atomic_per_conversation(pg_session) -> None:
+    """[FR-022] Ліміт сповіщень на PostgreSQL: один дозвіл на розмову за інтервал."""
+    from datetime import timedelta
+
+    from src.repositories.postgres_notification_throttle import (
+        PostgresNotificationThrottle,
+    )
+
+    user = PostgresUserRepository(pg_session).save(make_user())
+    throttle = PostgresNotificationThrottle(pg_session)
+    conversation_id = uuid.uuid4()
+    now = datetime.now(timezone.utc)
+    interval = timedelta(minutes=10)
+
+    assert throttle.try_acquire(user.user_id, conversation_id, now, interval)
+    assert not throttle.try_acquire(
+        user.user_id, conversation_id, now + timedelta(minutes=9), interval
+    )
+    assert throttle.try_acquire(user.user_id, uuid.uuid4(), now, interval)
+    assert throttle.try_acquire(
+        user.user_id, conversation_id, now + timedelta(minutes=10), interval
+    )

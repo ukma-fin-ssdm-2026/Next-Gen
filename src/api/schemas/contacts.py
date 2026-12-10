@@ -14,3 +14,10 @@ class SellerContactResponse(BaseModel):
         description="Контакт продавця (email або Telegram); лише для активної сесії",
         examples=["@student_ukma"],
     )
+    telegram: str | None = Field(
+        None,
+        description=(
+            "Telegram продавця (@username), якщо він прив'язаний і не прихований"
+        ),
+        examples=["@student_ukma"],
+    )

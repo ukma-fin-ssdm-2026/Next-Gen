@@ -74,6 +74,12 @@ def user_row_to_domain(row: UserRow) -> User:
         created_at=row.created_at,
         block_reason=row.block_reason,
         blocked_at=row.blocked_at,
+        telegram_id=row.telegram_id,
+        telegram_username=row.telegram_username,
+        telegram_linked_at=row.telegram_linked_at,
+        notify_email=row.notify_email,
+        notify_telegram=row.notify_telegram,
+        telegram_contact_hidden=row.telegram_contact_hidden,
     )
 
 
@@ -94,6 +100,12 @@ def user_domain_to_row(user: User, existing: UserRow | None = None) -> UserRow:
         created_at=user.created_at,
         block_reason=user.block_reason,
         blocked_at=user.blocked_at,
+        telegram_id=user.telegram_id,
+        telegram_username=user.telegram_username,
+        telegram_linked_at=user.telegram_linked_at,
+        notify_email=user.notify_email,
+        notify_telegram=user.notify_telegram,
+        telegram_contact_hidden=user.telegram_contact_hidden,
     )
 
 
