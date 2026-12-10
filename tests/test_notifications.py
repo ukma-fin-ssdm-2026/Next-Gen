@@ -95,7 +95,7 @@ class _TelegramChannel:
 
 
 def make_user(**overrides) -> User:
-    fields = {"display_name": "Отримувач", **overrides}
+    fields = {"display_name": "Отримувач", "notify_email": True, **overrides}
     return User(
         tenant_id=uuid4(),
         entra_object_id=uuid4(),
@@ -490,14 +490,14 @@ def test_api_get_and_patch_settings(client: TestClient, notifications_api) -> No
     assert state.headers["cache-control"] == "no-store"
     body = state.json()
     assert body["email"] == user.email
-    assert body["email_enabled"] and body["telegram_enabled"]
+    assert body["email_enabled"] is False and body["telegram_enabled"] is True
     assert body["telegram"]["available"] is True
     assert body["telegram"]["bot_username"] == "baraholka_test_bot"
     assert body["telegram"]["linked"] is False
 
-    patched = client.patch("/api/v1/me/notifications", json={"email_enabled": False})
+    patched = client.patch("/api/v1/me/notifications", json={"email_enabled": True})
     assert patched.status_code == 200
-    assert patched.json()["email_enabled"] is False
+    assert patched.json()["email_enabled"] is True
     assert patched.json()["telegram_enabled"] is True
 
 
@@ -561,3 +561,24 @@ def test_api_contact_exposes_visible_telegram_only(
     assert shown["telegram"] == "@seller_tg"
     seller.telegram_contact_hidden = True
     assert "telegram" not in client.get(url).json()
+
+
+def test_email_notifications_are_off_by_default() -> None:
+    """[FR-022] Новий користувач не отримує листів, доки сам їх не ввімкне."""
+    repo = InMemoryUserRepository()
+    sender = repo.save(make_user(display_name="Відправник"))
+    recipient = repo.save(
+        User(
+            tenant_id=uuid4(),
+            entra_object_id=uuid4(),
+            email="new@ukma.edu.ua",
+            display_name="Новий",
+        )
+    )
+    assert recipient.notify_email is False
+    sent = _Sent()
+    service = make_service(repo, sent)
+    assert not service.notify_new_message(current(sender), recipient.user_id, uuid4())
+    service.update_preferences(current(recipient), notify_email=True)
+    assert service.notify_new_message(current(sender), recipient.user_id, uuid4())
+    assert len(sent.emails) == 1

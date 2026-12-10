@@ -87,7 +87,7 @@ class UserRow(Base):
     telegram_linked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    notify_email: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_email: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     notify_telegram: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     telegram_contact_hidden: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False

@@ -2325,7 +2325,7 @@ def test_user_telegram_fields_round_trip_and_are_unique(session) -> None:
     assert repo.get_by_telegram_id(1) is None
 
     plain = repo.save(make_user())
-    assert plain.notify_email is True and plain.telegram_id is None
+    assert plain.notify_email is False and plain.telegram_id is None
     with pytest.raises(IntegrityError), session.begin_nested():
         repo.save(make_user(telegram_id=9_000_000_001))
         session.flush()

@@ -20,7 +20,7 @@ def upgrade() -> None:
     op.add_column(
         "users",
         sa.Column(
-            "notify_email", sa.Boolean(), nullable=False, server_default=sa.true()
+            "notify_email", sa.Boolean(), nullable=False, server_default=sa.false()
         ),
     )
     op.add_column(

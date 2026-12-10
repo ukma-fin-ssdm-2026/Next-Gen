@@ -38,7 +38,7 @@ class User:
     telegram_id: int | None = None
     telegram_username: str | None = None
     telegram_linked_at: datetime | None = None
-    notify_email: bool = True
+    notify_email: bool = False
     notify_telegram: bool = True
     telegram_contact_hidden: bool = False
 
