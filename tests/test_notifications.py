@@ -48,13 +48,15 @@ class _Sent:
     def __init__(self) -> None:
         self.emails: list[tuple[str, str, str]] = []
         self.telegrams: list[tuple[int, str]] = []
+        self.buttons: list[list[list[tuple[str, str]]] | None] = []
 
     def send_email(self, to_address: str, subject: str, body: str) -> bool:
         self.emails.append((to_address, subject, body))
         return True
 
-    def send_telegram(self, telegram_id: int, text: str) -> bool:
+    def send_telegram(self, telegram_id: int, text: str, buttons=None) -> bool:
         self.telegrams.append((telegram_id, text))
+        self.buttons.append(buttons)
         return True
 
 
@@ -70,8 +72,8 @@ class _TelegramChannel:
     def __init__(self, sent: _Sent) -> None:
         self._sent = sent
 
-    def send(self, telegram_id: int, text: str) -> bool:
-        return self._sent.send_telegram(telegram_id, text)
+    def send(self, telegram_id: int, text: str, buttons=None) -> bool:
+        return self._sent.send_telegram(telegram_id, text, buttons)
 
 
 def make_user(**overrides) -> User:
@@ -108,6 +110,7 @@ def make_service(
     sent: _Sent,
     settings: NotificationSettings = BOTH,
     clock: _Clock | None = None,
+    unread_counter=None,
 ) -> NotificationService:
     return NotificationService(
         users,
@@ -118,6 +121,7 @@ def make_service(
         telegram=_TelegramChannel(sent),
         dispatch=lambda job: job(),
         clock=clock or _Clock(),
+        unread_counter=unread_counter,
     )
 
 
@@ -187,7 +191,49 @@ def test_new_message_notifies_by_email_and_telegram() -> None:
     assert f"https://baraholka.test/messages/{conversation_id}" in body
     [(telegram_id, text)] = sent.telegrams
     assert telegram_id == 555
-    assert "Відправник" in text and str(conversation_id) in text
+    assert text == "💬 Нове повідомлення від Відправник"
+    assert str(conversation_id) not in text
+
+
+def test_telegram_message_has_link_and_unread_buttons() -> None:
+    """[FR-022] Посилання й лічильник непрочитаних — кнопки під коротким текстом."""
+    repo, sender, recipient = _pair(telegram_id=555)
+    sent = _Sent()
+    conversation_id = uuid4()
+    service = make_service(repo, sent, unread_counter=lambda user_id: 3)
+
+    service.notify_new_message(current(sender), recipient.user_id, conversation_id)
+
+    assert sent.buttons == [
+        [
+            [
+                (
+                    "Відкрити розмову",
+                    f"https://baraholka.test/messages/{conversation_id}",
+                )
+            ],
+            [("📩 Непрочитаних: 3", "https://baraholka.test/messages")],
+        ]
+    ]
+
+
+def test_telegram_falls_back_to_text_link_without_https() -> None:
+    """[FR-022] Без https кнопки Telegram не приймає, тож посилання йде в тексті."""
+    repo, sender, recipient = _pair(telegram_id=555)
+    sent = _Sent()
+    conversation_id = uuid4()
+    local = NotificationSettings(
+        telegram_bot_token="1:a",
+        telegram_bot_username="bot",
+        telegram_webhook_secret="s",
+        app_url="http://localhost:5173",
+    )
+    service = make_service(repo, sent, local)
+
+    service.notify_new_message(current(sender), recipient.user_id, conversation_id)
+
+    assert sent.buttons == [None]
+    assert sent.telegrams[0][1].endswith(f"/messages/{conversation_id}")
 
 
 def test_notification_respects_channel_preferences() -> None:

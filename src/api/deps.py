@@ -437,6 +437,7 @@ def get_telegram_link_repository(session: DbSession = None):
 def get_notification_service(session: DbSession = None) -> NotificationService:
     """Повертає сервіс сповіщень; канали вмикаються змінними `SMTP_*`/`TELEGRAM_*`."""
     settings = NotificationSettings.from_env()
+    conversations = get_conversation_repository(session)
     return NotificationService(
         get_user_repository(session),
         get_notification_throttle(session),
@@ -448,6 +449,7 @@ def get_notification_service(session: DbSession = None) -> NotificationService:
             if settings.telegram_enabled
             else None
         ),
+        unread_counter=conversations.total_unread,
     )
 
 

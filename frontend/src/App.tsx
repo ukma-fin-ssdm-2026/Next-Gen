@@ -474,7 +474,7 @@ function AccountMenu({ user, busy, onLogout }: { user: CurrentUser; busy: boolea
             {user.role === "ADMIN" && <small>Адміністратор</small>}
           </div>
           <Link role="menuitem" to="/my">Мої оголошення</Link>
-          <Link role="menuitem" to="/profile">Профіль</Link>
+          <Link role="menuitem" to="/profile">Налаштування профілю</Link>
           <Link role="menuitem" to="/feedback">Написати адміністрації</Link>
           {user.role === "ADMIN" && <Link role="menuitem" to="/admin">Адмін-панель</Link>}
           <button role="menuitem" type="button" disabled={busy} onClick={onLogout}>Вийти</button>
@@ -616,7 +616,7 @@ function Header({ user, authChecked, busy, favoritesCount, onLogout }: {
           {user && <NavLink to="/my">Мої оголошення</NavLink>}
           {user && <NavLink to="/messages">Повідомлення{unreadMessages > 0 ? ` (${unreadMessages})` : ""}</NavLink>}
           {user && <NavLink to="/favorites">Обране{favoritesCount > 0 ? ` (${favoritesCount})` : ""}</NavLink>}
-          {user && <NavLink to="/profile">Профіль</NavLink>}
+          {user && <NavLink to="/profile">Налаштування профілю</NavLink>}
           {user?.role === "ADMIN" && <NavLink to="/admin">Адмін-панель</NavLink>}
         </nav>
         <div className="drawer-foot">

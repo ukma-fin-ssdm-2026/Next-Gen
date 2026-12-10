@@ -46,7 +46,12 @@ class EmailChannel(Protocol):
 
 
 class TelegramChannel(Protocol):
-    def send(self, telegram_id: int, text: str) -> bool: ...
+    def send(
+        self,
+        telegram_id: int,
+        text: str,
+        buttons: list[list[tuple[str, str]]] | None = None,
+    ) -> bool: ...
 
 
 class NotificationService:
@@ -62,7 +67,9 @@ class NotificationService:
         telegram: TelegramChannel | None = None,
         dispatch: Callable[[Callable[[], object]], None] = submit_in_background,
         clock: Callable[[], datetime] = utc_now,
+        unread_counter: Callable[[UUID], int] | None = None,
     ) -> None:
+        self._unread_counter = unread_counter
         self._users = users
         self._throttle = throttle
         self._links = links
@@ -100,8 +107,23 @@ class NotificationService:
         if want_email and self._email is not None:
             self._queue_email(recipient.email, sender.display_name, link)
         if want_telegram and self._telegram is not None and recipient.telegram_id:
-            self._queue_telegram(recipient.telegram_id, sender.display_name, link)
+            self._queue_telegram(
+                recipient.telegram_id,
+                sender.display_name,
+                link,
+                self._unread_for(recipient_id),
+            )
         return True
+
+    def _unread_for(self, user_id: UUID) -> int | None:
+        """Кількість непрочитаних; збій підрахунку не має псувати сповіщення."""
+        if self._unread_counter is None:
+            return None
+        try:
+            return self._unread_counter(user_id)
+        except Exception:  # noqa: BLE001 - кнопка лічильника необов'язкова
+            logger.exception("Не вдалося порахувати непрочитані")
+            return None
 
     def _queue_email(self, address: str, sender_name: str, link: str) -> None:
         channel = self._email
@@ -114,10 +136,21 @@ class NotificationService:
         )
         self._dispatch(lambda: channel.send(address, subject, body))
 
-    def _queue_telegram(self, telegram_id: int, sender_name: str, link: str) -> None:
+    def _queue_telegram(
+        self, telegram_id: int, sender_name: str, link: str, unread: int | None
+    ) -> None:
         channel = self._telegram
-        text = f"💬 Нове повідомлення від {sender_name} у Барахолці НаУКМА\n{link}"
-        self._dispatch(lambda: channel.send(telegram_id, text))
+        text = f"💬 Нове повідомлення від {sender_name}"
+        base = self._settings.app_url
+        if link.startswith("https://"):
+            buttons = [[("Відкрити розмову", link)]]
+            if unread:
+                buttons.append([(f"📩 Непрочитаних: {unread}", f"{base}/messages")])
+        else:
+            # Telegram приймає в кнопках лише https; локально — посилання в тексті.
+            buttons = None
+            text = f"{text}\n{link}"
+        self._dispatch(lambda: channel.send(telegram_id, text, buttons))
 
     # -- налаштування ---------------------------------------------------------
 

@@ -34,9 +34,23 @@ class TelegramSender:
     def __init__(self, bot_token: str) -> None:
         self._token = bot_token
 
-    def send(self, telegram_id: int, text: str) -> bool:
-        return call_bot_api(
-            self._token,
-            "sendMessage",
-            {"chat_id": telegram_id, "text": text, "disable_web_page_preview": True},
-        )
+    def send(
+        self,
+        telegram_id: int,
+        text: str,
+        buttons: list[list[tuple[str, str]]] | None = None,
+    ) -> bool:
+        """`buttons` — рядки кнопок-посилань `(підпис, https-url)` під текстом."""
+        payload: dict = {
+            "chat_id": telegram_id,
+            "text": text,
+            "disable_web_page_preview": True,
+        }
+        if buttons:
+            payload["reply_markup"] = {
+                "inline_keyboard": [
+                    [{"text": label, "url": url} for label, url in row]
+                    for row in buttons
+                ]
+            }
+        return call_bot_api(self._token, "sendMessage", payload)
