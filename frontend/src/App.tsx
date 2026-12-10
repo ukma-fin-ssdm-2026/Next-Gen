@@ -59,7 +59,7 @@ import {
 } from "./SupportPanels";
 import { AdminReviewsPanel, MyRatingCard, SellerRatingBlock } from "./SellerRating";
 import { ChatPage, ContactSellerDialog, MessageIcon, useUnreadCount } from "./Chat";
-import { NotificationsPanel } from "./Notifications";
+import { NotificationsPanel, UseTelegramToggle } from "./Notifications";
 import { Pagination, usePaged } from "./Pagination";
 import type {
   BlockedStatus,
@@ -1087,6 +1087,7 @@ function ListingForm({ mode, listing, accountEmail, initialContact, categories, 
               <div className="contact-fields">
                 <label><span>Пошта акаунта</span><input className="field-locked" value={contact} disabled readOnly aria-describedby="contact-locked-hint" /></label>
                 <p className="form-hint" id="contact-locked-hint">Підставляється з вашого входу й не змінюється. Telegram додається автоматично, якщо підключений у профілі.</p>
+                <UseTelegramToggle onError={onError} />
                 <div className="contact-extra">
                   <label><span>Телефон <small>необов’язково</small></span><input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={20} placeholder="+380 50 123 45 67" /></label>
                   <label><span>Локація <small>необов’язково</small></span><input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={60} placeholder="Київ, Контрактова площа" /></label>

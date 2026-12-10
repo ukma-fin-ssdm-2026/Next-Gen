@@ -112,10 +112,10 @@ export function NotificationsPanel({ onError, onNotice }: {
             )}
             {telegram.username ? (
               <label className="notify-row">
-                <input type="checkbox" checked={telegram.contact_hidden} disabled={busy} onChange={(event) => void update({ telegram_contact_hidden: event.target.checked })} />
+                <input type="checkbox" checked={!telegram.contact_hidden} disabled={busy} onChange={(event) => void update({ telegram_contact_hidden: !event.target.checked })} />
                 <span>
-                  <strong>Приховати Telegram в оголошеннях</strong>
-                  <small>За замовчуванням ваш @{telegram.username} автоматично показується в контактах оголошень. Змінити його не можна, лише приховати.</small>
+                  <strong>Використовувати Telegram в оголошеннях</strong>
+                  <small>Ваш @{telegram.username} показується покупцям поруч із поштою. Змінити його не можна, лише вимкнути.</small>
                 </span>
               </label>
             ) : (
@@ -140,5 +140,46 @@ export function NotificationsPanel({ onError, onNotice }: {
       </div>
       <p className="notify-saved">Налаштування сповіщень зберігаються одразу, окремо від кнопки «Зберегти профіль».</p>
     </section>
+  );
+}
+
+/** Галочка «Використовувати Telegram» у блоці контактів: керує тим самим налаштуванням, що й профіль. */
+export function UseTelegramToggle({ onError }: { onError: (message: string) => void }) {
+  const [settings, setSettings] = useState<NotificationSettings | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getNotificationSettings()
+      .then((item) => { if (!cancelled) setSettings(item); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  if (!settings || !settings.telegram.available) return null;
+  const { telegram } = settings;
+  const usable = telegram.linked && Boolean(telegram.username);
+
+  async function toggle(use: boolean) {
+    setBusy(true);
+    try {
+      setSettings(await updateNotificationSettings({ telegram_contact_hidden: !use }));
+    } catch (requestError) {
+      onError(errorMessage(requestError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="notify-block use-telegram">
+      <label className="notify-row">
+        <input type="checkbox" checked={usable && !telegram.contact_hidden} disabled={busy || !usable} onChange={(event) => void toggle(event.target.checked)} />
+        <span>
+          <strong>Використовувати Telegram{usable ? ` · @${telegram.username}` : ""}</strong>
+          <small>{usable ? "Покупці побачать ваш Telegram поруч із поштою." : "Підключіть Telegram у налаштуваннях профілю, щоб показувати його в оголошеннях."}</small>
+        </span>
+      </label>
+    </div>
   );
 }
