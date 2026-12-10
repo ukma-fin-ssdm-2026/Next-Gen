@@ -30,7 +30,7 @@ import type {
   NotificationSettings,
   NotificationSettingsUpdate,
   SellerContact,
-  TelegramLoginData,
+  TelegramLink,
   SellerRating,
   UploadedImage,
 } from "./types";
@@ -245,8 +245,8 @@ export function updateNotificationSettings(payload: NotificationSettingsUpdate):
   return apiFetch<NotificationSettings>("/me/notifications", { method: "PATCH", body: JSON.stringify(payload) });
 }
 
-export function linkTelegram(data: TelegramLoginData): Promise<NotificationSettings> {
-  return apiFetch<NotificationSettings>("/me/telegram", { method: "PUT", body: JSON.stringify(data) });
+export function startTelegramLink(): Promise<TelegramLink> {
+  return apiFetch<TelegramLink>("/me/telegram/link", { method: "POST" });
 }
 
 export function unlinkTelegram(): Promise<NotificationSettings> {

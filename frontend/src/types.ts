@@ -134,15 +134,10 @@ export interface NotificationSettingsUpdate {
   telegram_contact_hidden?: boolean;
 }
 
-/** Дані, які повертає Telegram Login Widget; підпис перевіряє сервер. */
-export interface TelegramLoginData {
-  id: number;
-  auth_date: number;
-  hash: string;
-  first_name?: string;
-  last_name?: string;
-  username?: string;
-  photo_url?: string;
+/** Одноразове посилання на бота для прив'язки Telegram. */
+export interface TelegramLink {
+  url: string;
+  expires_in_seconds: number;
 }
 
 export interface ListingFilters {

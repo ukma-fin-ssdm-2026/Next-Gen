@@ -6,7 +6,10 @@
 сповіщення не потрапляє: лише ім'я відправника й посилання.
 """
 
+import hashlib
+import hmac
 import logging
+import secrets
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -16,18 +19,21 @@ from uuid import UUID
 from src.config import NotificationSettings
 from src.domain.exceptions import ProfileNotFoundError
 from src.domain.notifications import (
-    InvalidTelegramLoginError,
+    InvalidLinkTokenError,
     TelegramAlreadyLinkedError,
     TelegramNotConfiguredError,
 )
 from src.domain.users import CurrentUser, User, utc_now
-from src.integrations.telegram import verify_login
 from src.repositories.notification_throttle import NotificationThrottle
+from src.repositories.telegram_links import TelegramLinkRepository
 from src.repositories.users import UserRepository
 
 logger = logging.getLogger(__name__)
 
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="notify")
+
+LINK_TOKEN_TTL_SECONDS = 600
+_START_COMMAND = "/start"
 
 
 def submit_in_background(job: Callable[[], object]) -> None:
@@ -50,6 +56,7 @@ class NotificationService:
         self,
         users: UserRepository,
         throttle: NotificationThrottle,
+        links: TelegramLinkRepository,
         settings: NotificationSettings,
         email: EmailChannel | None = None,
         telegram: TelegramChannel | None = None,
@@ -58,6 +65,7 @@ class NotificationService:
     ) -> None:
         self._users = users
         self._throttle = throttle
+        self._links = links
         self._settings = settings
         self._email = email if settings.email_enabled else None
         self._telegram = telegram if settings.telegram_enabled else None
@@ -151,23 +159,101 @@ class NotificationService:
             user.telegram_contact_hidden = telegram_contact_hidden
         return self._users.save(user)
 
-    def link_telegram(self, actor: CurrentUser, login_data: dict[str, object]) -> User:
-        """Прив'язує Telegram після перевірки підпису Login Widget."""
+    @staticmethod
+    def _hash_token(token: str) -> str:
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    def start_telegram_link(self, actor: CurrentUser) -> tuple[str, int]:
+        """Видає одноразове посилання на бота; повертає (url, секунди життя)."""
         if not self._settings.telegram_enabled:
             raise TelegramNotConfiguredError("Telegram-бот не налаштовано")
-        identity = verify_login(
-            login_data, self._settings.telegram_bot_token, now=self._clock()
+        user = self._get(actor.user_id)
+        token = secrets.token_urlsafe(24)
+        now = self._clock()
+        self._links.issue(
+            user.user_id,
+            self._hash_token(token),
+            now + timedelta(seconds=LINK_TOKEN_TTL_SECONDS),
+            now,
         )
-        other = self._users.get_by_telegram_id(identity.telegram_id)
-        if other is not None and other.user_id != actor.user_id:
+        url = f"https://t.me/{self._settings.telegram_bot_username}?start={token}"
+        return url, LINK_TOKEN_TTL_SECONDS
+
+    def complete_telegram_link(
+        self, token: str, telegram_id: int, username: str | None
+    ) -> User:
+        """Прив'язує Telegram до власника токена; токен діє один раз."""
+        user_id = self._links.consume(self._hash_token(token), self._clock())
+        if user_id is None:
+            raise InvalidLinkTokenError("Посилання недійсне або застаріло")
+        other = self._users.get_by_telegram_id(telegram_id)
+        if other is not None and other.user_id != user_id:
             raise TelegramAlreadyLinkedError(
                 "Цей Telegram уже прив'язано до іншого акаунта"
             )
-        user = self._get(actor.user_id)
-        user.telegram_id = identity.telegram_id
-        user.telegram_username = identity.username
+        user = self._get(user_id)
+        user.telegram_id = telegram_id
+        user.telegram_username = username or None
         user.telegram_linked_at = self._clock()
         return self._users.save(user)
+
+    def webhook_secret_matches(self, received: str | None) -> bool:
+        expected = self._settings.telegram_webhook_secret
+        return bool(expected and received) and hmac.compare_digest(
+            expected, received or ""
+        )
+
+    def handle_bot_update(self, update: dict) -> None:
+        """Обробляє оновлення бота: `/start <токен>` прив'язує акаунт."""
+        message = update.get("message")
+        if not isinstance(message, dict):
+            return
+        chat, sender = message.get("chat"), message.get("from")
+        text = message.get("text")
+        if not (isinstance(chat, dict) and isinstance(sender, dict)):
+            return
+        if chat.get("type") != "private" or not isinstance(text, str):
+            return
+        telegram_id = sender.get("id")
+        if not isinstance(telegram_id, int) or chat.get("id") != telegram_id:
+            return
+        parts = text.split()
+        if not parts or parts[0].split("@")[0] != _START_COMMAND:
+            return
+        if len(parts) < 2:
+            self._reply(
+                telegram_id,
+                "Щоб підключити сповіщення, відкрийте профіль на сайті Барахолки "
+                "й натисніть «Підключити Telegram».",
+            )
+            return
+        username = sender.get("username")
+        try:
+            self.complete_telegram_link(
+                parts[1],
+                telegram_id,
+                username if isinstance(username, str) else None,
+            )
+        except InvalidLinkTokenError:
+            self._reply(
+                telegram_id,
+                "Посилання застаріло або вже використане. Створіть нове в профілі.",
+            )
+        except TelegramAlreadyLinkedError:
+            self._reply(
+                telegram_id, "Цей Telegram уже підключено до іншого акаунта Барахолки."
+            )
+        else:
+            self._reply(
+                telegram_id,
+                "Готово ✅ Telegram підключено до Барахолки НаУКМА. Повідомлення "
+                "про нові листування приходитимуть сюди.",
+            )
+
+    def _reply(self, telegram_id: int, text: str) -> None:
+        channel = self._telegram
+        if channel is not None:
+            self._dispatch(lambda: channel.send(telegram_id, text))
 
     def unlink_telegram(self, actor: CurrentUser) -> User:
         user = self._get(actor.user_id)
@@ -176,6 +262,3 @@ class NotificationService:
         user.telegram_linked_at = None
         user.telegram_contact_hidden = False
         return self._users.save(user)
-
-
-__all__ = ["NotificationService", "InvalidTelegramLoginError"]

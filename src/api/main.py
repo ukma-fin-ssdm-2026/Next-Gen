@@ -197,6 +197,7 @@ for _router in (
     feedback.router,
     activity.router,
     notifications.router,
+    notifications.webhook_router,
 ):
     _declare_database_unavailable(_router)
     app.include_router(_router, prefix=API_PREFIX)

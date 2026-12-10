@@ -776,3 +776,20 @@ class NotificationThrottleRow(Base):
     last_sent_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
+
+
+class TelegramLinkTokenRow(Base):
+    """Одноразовий токен прив'язки Telegram (зберігається лише хеш)."""
+
+    __tablename__ = "telegram_link_tokens"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )

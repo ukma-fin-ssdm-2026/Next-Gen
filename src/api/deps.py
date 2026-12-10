@@ -35,6 +35,7 @@ from src.repositories.image_storage import ImageStorage, LocalImageStorage
 from src.repositories.listings import InMemoryListingRepository
 from src.repositories.moderation import InMemoryModerationActionRepository
 from src.repositories.notification_throttle import InMemoryNotificationThrottle
+from src.repositories.telegram_links import InMemoryTelegramLinkRepository
 from src.repositories.users import InMemoryUserRepository
 from src.services.auth import (
     AuthService,
@@ -99,6 +100,7 @@ _inmem_feedback_repository = InMemoryFeedbackRepository()
 _inmem_activity_repository = InMemoryActivityRepository()
 _inmem_conversation_repository = InMemoryConversationRepository()
 _inmem_notification_throttle = InMemoryNotificationThrottle()
+_inmem_telegram_links = InMemoryTelegramLinkRepository()
 _inmem_seller_reviews = InMemorySellerReviewRepository()
 
 SESSION_COOKIE_NAME = "baraholka_session"
@@ -421,12 +423,24 @@ def get_notification_throttle(session: DbSession = None):
     return _inmem_notification_throttle
 
 
+def get_telegram_link_repository(session: DbSession = None):
+    """Повертає PostgreSQL або in-memory сховище токенів прив'язки Telegram."""
+    if session is not None:
+        from src.repositories.postgres_telegram_links import (
+            PostgresTelegramLinkRepository,
+        )
+
+        return PostgresTelegramLinkRepository(session)
+    return _inmem_telegram_links
+
+
 def get_notification_service(session: DbSession = None) -> NotificationService:
     """Повертає сервіс сповіщень; канали вмикаються змінними `SMTP_*`/`TELEGRAM_*`."""
     settings = NotificationSettings.from_env()
     return NotificationService(
         get_user_repository(session),
         get_notification_throttle(session),
+        get_telegram_link_repository(session),
         settings,
         email=SmtpSender(settings) if settings.email_enabled else None,
         telegram=(

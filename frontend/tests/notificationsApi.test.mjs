@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getNotificationSettings, linkTelegram, unlinkTelegram, updateNotificationSettings } from "../src/api.ts";
+import { getNotificationSettings, startTelegramLink, unlinkTelegram, updateNotificationSettings } from "../src/api.ts";
 
 const originalFetch = globalThis.fetch;
 const originalWindow = globalThis.window;
@@ -34,11 +34,10 @@ test("notification settings use the /me endpoints with the right verbs", async (
   assert.equal(calls[2].init.method, "DELETE");
 });
 
-test("telegram login data is sent unchanged so the server can verify the signature", async () => {
+test("telegram link is requested with POST and no body", async () => {
   const calls = mockFetch();
-  const data = { id: 777, first_name: "Студент", username: "student", auth_date: 1765360800, hash: "abc123" };
-  await linkTelegram(data);
-  assert.ok(calls[0].url.endsWith("/api/v1/me/telegram"));
-  assert.equal(calls[0].init.method, "PUT");
-  assert.deepEqual(JSON.parse(calls[0].init.body), data);
+  await startTelegramLink();
+  assert.ok(calls[0].url.endsWith("/api/v1/me/telegram/link"));
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.body, undefined);
 });

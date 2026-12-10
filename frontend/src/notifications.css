@@ -5,6 +5,6 @@
 .notify-row strong { display: block; font-size: 15px; }
 .notify-row small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.4; }
 .notify-telegram { display: grid; gap: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
-.notify-widget { min-height: 40px; }
+.notify-connect .button { justify-self: start; }
 .notify-connect { display: grid; gap: 10px; }
 .lot-contact .lot-telegram::before { content: "Telegram · "; color: var(--muted); font-size: 13px; font-weight: 700; }

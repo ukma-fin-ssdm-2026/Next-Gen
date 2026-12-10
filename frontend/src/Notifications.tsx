@@ -1,22 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { getNotificationSettings, linkTelegram, unlinkTelegram, updateNotificationSettings } from "./api";
-import type { NotificationSettings, NotificationSettingsUpdate, TelegramLoginData } from "./types";
+import { useCallback, useEffect, useState } from "react";
+import { getNotificationSettings, startTelegramLink, unlinkTelegram, updateNotificationSettings } from "./api";
+import type { NotificationSettings, NotificationSettingsUpdate } from "./types";
 import "./notifications.css";
 
-type TelegramWindow = Window & { onTelegramAuth?: (data: TelegramLoginData) => void };
+const POLL_MS = 3000;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Не вдалося виконати запит";
 }
 
-/** Налаштування сповіщень: email, Telegram (через Login Widget) і видимість Telegram в оголошеннях. */
+/** Налаштування сповіщень: email, Telegram (через посилання на бота) і видимість Telegram в оголошеннях. */
 export function NotificationsPanel({ onError, onNotice }: {
   onError: (message: string) => void;
   onNotice: (message: string) => void;
 }) {
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const [busy, setBusy] = useState(false);
-  const widgetHost = useRef<HTMLDivElement>(null);
+  const [link, setLink] = useState<{ url: string; until: number } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,23 +38,35 @@ export function NotificationsPanel({ onError, onNotice }: {
     }
   }, [onError, onNotice]);
 
-  const botUsername = settings?.telegram.available && !settings.telegram.linked ? settings.telegram.bot_username : null;
+  async function connectTelegram() {
+    setBusy(true);
+    try {
+      const created = await startTelegramLink();
+      setLink({ url: created.url, until: Date.now() + created.expires_in_seconds * 1000 });
+    } catch (requestError) {
+      onError(errorMessage(requestError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Поки чекаємо Start у боті, раз на кілька секунд питаємо сервер, чи вже прив'язано.
+  const waiting = link !== null && !settings?.telegram.linked;
   useEffect(() => {
-    const host = widgetHost.current;
-    if (!host || !botUsername) return;
-    const target = window as TelegramWindow;
-    target.onTelegramAuth = (data) => { void run(() => linkTelegram(data), "Telegram підключено"); };
-    const script = document.createElement("script");
-    script.async = true;
-    script.src = "https://telegram.org/js/telegram-widget.js?22";
-    script.setAttribute("data-telegram-login", botUsername);
-    script.setAttribute("data-size", "large");
-    script.setAttribute("data-radius", "10");
-    script.setAttribute("data-request-access", "write");
-    script.setAttribute("data-onauth", "onTelegramAuth(user)");
-    host.appendChild(script);
-    return () => { host.replaceChildren(); delete target.onTelegramAuth; };
-  }, [botUsername, run]);
+    if (!link || !waiting) return;
+    const timer = window.setInterval(() => {
+      if (Date.now() > link.until) { setLink(null); return; }
+      getNotificationSettings()
+        .then((item) => {
+          if (!item.telegram.linked) return;
+          setSettings(item);
+          setLink(null);
+          onNotice("Telegram підключено");
+        })
+        .catch(() => undefined);
+    }, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [link, waiting, onNotice]);
 
   if (!settings) return null;
   const { telegram } = settings;
@@ -104,8 +116,16 @@ export function NotificationsPanel({ onError, onNotice }: {
           </>
         ) : (
           <div className="notify-connect">
-            <p className="form-hint">Увійдіть через Telegram, щоб отримувати сповіщення й автоматично показувати свій @username в оголошеннях.</p>
-            <div ref={widgetHost} className="notify-widget" />
+            <p className="form-hint">Підключіть Telegram: відкриється наш бот, натисніть там <strong>Start</strong>. Тоді сповіщення приходитимуть у Telegram, а ваш @username автоматично показуватиметься в контактах оголошень.</p>
+            {link ? (
+              <>
+                <a className="button button-primary" href={link.url} target="_blank" rel="noreferrer">Відкрити бота в Telegram</a>
+                <p className="form-hint">Після Start повертайтеся сюди: сторінка сама побачить підключення. Посилання діє 10 хвилин.</p>
+                <button className="button button-text" type="button" onClick={() => setLink(null)}>Скасувати</button>
+              </>
+            ) : (
+              <button className="button button-primary" type="button" disabled={busy} onClick={() => void connectTelegram()}>Підключити Telegram</button>
+            )}
           </div>
         )}
       </div>

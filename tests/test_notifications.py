@@ -4,8 +4,6 @@
 приховування Telegram у контакті продавця, хук чату та HTTP-ендпоінти.
 """
 
-import hashlib
-import hmac
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -18,48 +16,30 @@ from src.config import ConfigurationError, NotificationSettings
 from src.domain.exceptions import ListingUnauthorizedError
 from src.domain.listings import SEED_LISTING_ID, SEED_OWNER_ID
 from src.domain.notifications import (
-    InvalidTelegramLoginError,
+    InvalidLinkTokenError,
     TelegramAlreadyLinkedError,
     TelegramNotConfiguredError,
 )
 from src.domain.users import CurrentUser, User, UserRole
-from src.integrations.telegram import verify_login
 from src.repositories.notification_throttle import InMemoryNotificationThrottle
+from src.repositories.telegram_links import InMemoryTelegramLinkRepository
 from src.repositories.users import InMemoryUserRepository
 from src.services.contacts import SellerContactService
-from src.services.notifications import NotificationService
+from src.services.notifications import LINK_TOKEN_TTL_SECONDS, NotificationService
 from tests.test_conversations import T0, _Chat
 
-BOT_TOKEN = "123456:TEST-TOKEN"
+WEBHOOK_SECRET = "test-webhook-secret"
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
 
 BOTH = NotificationSettings(
     smtp_host="smtp.test",
     smtp_from="no-reply@test",
-    telegram_bot_token=BOT_TOKEN,
+    telegram_bot_token="123456:TEST-TOKEN",
     telegram_bot_username="baraholka_test_bot",
+    telegram_webhook_secret=WEBHOOK_SECRET,
     min_interval_seconds=600,
     app_url="https://baraholka.test",
 )
-
-
-def signed(fields: dict, token: str = BOT_TOKEN) -> dict:
-    """Підписує поля так, як це робить Telegram Login Widget."""
-    check = "\n".join(f"{key}={fields[key]}" for key in sorted(fields))
-    key = hashlib.sha256(token.encode()).digest()
-    digest = hmac.new(key, check.encode(), hashlib.sha256).hexdigest()
-    return {**fields, "hash": digest}
-
-
-def login_fields(telegram_id: int = 777, username: str | None = "student") -> dict:
-    fields: dict = {
-        "id": telegram_id,
-        "first_name": "Студент",
-        "auth_date": int(NOW.timestamp()),
-    }
-    if username:
-        fields["username"] = username
-    return fields
 
 
 class _Sent:
@@ -132,58 +112,13 @@ def make_service(
     return NotificationService(
         users,
         InMemoryNotificationThrottle(),
+        InMemoryTelegramLinkRepository(),
         settings,
         email=_EmailChannel(sent),
         telegram=_TelegramChannel(sent),
         dispatch=lambda job: job(),
         clock=clock or _Clock(),
     )
-
-
-# -- підпис Telegram Login ----------------------------------------------------
-
-
-def test_telegram_login_valid_signature_is_accepted() -> None:
-    """[FR-014] [SEC-001] Підписані Telegram дані дають ідентичність користувача."""
-    identity = verify_login(signed(login_fields()), BOT_TOKEN, now=NOW)
-    assert identity.telegram_id == 777
-    assert identity.username == "student"
-
-
-def test_telegram_login_without_username_is_accepted() -> None:
-    """[FR-014] Акаунт без username прив'язується, але handle немає."""
-    identity = verify_login(signed(login_fields(username=None)), BOT_TOKEN, now=NOW)
-    assert identity.username is None
-
-
-@pytest.mark.parametrize(
-    "mutate",
-    [
-        lambda data: {**data, "id": 778},
-        lambda data: {**data, "username": "hacker"},
-        lambda data: {k: v for k, v in data.items() if k != "hash"},
-        lambda data: {**data, "hash": "0" * 64},
-    ],
-    ids=["changed-id", "changed-username", "no-hash", "wrong-hash"],
-)
-def test_telegram_login_tampering_is_rejected(mutate) -> None:
-    """[FR-014] [SEC-001] Змінені або непідписані дані відхиляються."""
-    with pytest.raises(InvalidTelegramLoginError):
-        verify_login(mutate(signed(login_fields())), BOT_TOKEN, now=NOW)
-
-
-def test_telegram_login_with_other_bot_token_is_rejected() -> None:
-    """[FR-014] [SEC-001] Підпис чужого бота не приймається."""
-    with pytest.raises(InvalidTelegramLoginError):
-        verify_login(signed(login_fields(), "999:OTHER"), BOT_TOKEN, now=NOW)
-
-
-def test_telegram_login_expires_after_a_day() -> None:
-    """[FR-014] [SEC-001] Застарілі дані входу (понад добу) відхиляються."""
-    data = signed(login_fields())
-    with pytest.raises(InvalidTelegramLoginError):
-        verify_login(data, BOT_TOKEN, now=NOW + timedelta(days=1, seconds=1))
-    verify_login(data, BOT_TOKEN, now=NOW + timedelta(hours=23))
 
 
 # -- налаштування з середовища ------------------------------------------------
@@ -205,10 +140,12 @@ def test_settings_read_env_and_validate(monkeypatch) -> None:
     monkeypatch.setenv("SMTP_FROM", "no-reply@example.com")
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1:abc")
     monkeypatch.setenv("TELEGRAM_BOT_USERNAME", "@my_bot")
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "s3cret")
     monkeypatch.setenv("NOTIFY_MIN_INTERVAL_SECONDS", "30")
     settings = NotificationSettings.from_env()
     assert settings.email_enabled and settings.telegram_enabled
     assert settings.telegram_bot_username == "my_bot"
+    assert settings.telegram_webhook_secret == "s3cret"
     assert settings.min_interval_seconds == 30
     monkeypatch.setenv("SMTP_PORT", "abc")
     with pytest.raises(ConfigurationError):
@@ -332,52 +269,160 @@ def test_throttled_message_does_not_consume_slot_without_channel() -> None:
     )
 
 
-# -- прив'язка Telegram і налаштування ----------------------------------------
+# -- прив'язка Telegram через бота ---------------------------------------------
 
 
-def test_link_update_and_unlink_telegram() -> None:
-    """[FR-014] Прив'язка, приховування лише контакту й відв'язування."""
+def _token_from(url: str) -> str:
+    return url.split("?start=", 1)[1]
+
+
+def _start_update(telegram_id: int, text: str, username: str | None = "student"):
+    sender = {"id": telegram_id, "first_name": "Студент"}
+    if username:
+        sender["username"] = username
+    return {
+        "message": {
+            "text": text,
+            "from": sender,
+            "chat": {"id": telegram_id, "type": "private"},
+        }
+    }
+
+
+def test_link_flow_via_bot_start_command() -> None:
+    """[FR-014] Посилання на бота прив'язує Telegram після /start із токеном."""
+    repo, _, user = _pair()
+    sent = _Sent()
+    service = make_service(repo, sent)
+    url, ttl = service.start_telegram_link(current(user))
+    assert url.startswith("https://t.me/baraholka_test_bot?start=")
+    assert ttl == LINK_TOKEN_TTL_SECONDS
+
+    service.handle_bot_update(_start_update(777, f"/start {_token_from(url)}"))
+
+    assert user.telegram_id == 777 and user.telegram_username == "student"
+    assert user.public_telegram_handle() == "@student"
+    [(chat_id, text)] = sent.telegrams
+    assert chat_id == 777 and "підключено" in text
+
+
+def test_link_token_is_single_use_and_expires() -> None:
+    """[FR-014] [SEC-001] Токен діє один раз і лише 10 хвилин."""
+    repo, _, user = _pair()
+    clock = _Clock()
+    sent = _Sent()
+    service = make_service(repo, sent, clock=clock)
+    token = _token_from(service.start_telegram_link(current(user))[0])
+    service.complete_telegram_link(token, 777, "student")
+    with pytest.raises(InvalidLinkTokenError):
+        service.complete_telegram_link(token, 778, "other")
+    assert user.telegram_id == 777
+
+    stale = _token_from(service.start_telegram_link(current(user))[0])
+    clock.now += timedelta(seconds=LINK_TOKEN_TTL_SECONDS + 1)
+    with pytest.raises(InvalidLinkTokenError):
+        service.complete_telegram_link(stale, 777, "student")
+
+
+def test_new_link_replaces_previous_one() -> None:
+    """[FR-014] Другий запит посилання скасовує перше."""
     repo, _, user = _pair()
     service = make_service(repo, _Sent())
+    first = _token_from(service.start_telegram_link(current(user))[0])
+    second = _token_from(service.start_telegram_link(current(user))[0])
+    with pytest.raises(InvalidLinkTokenError):
+        service.complete_telegram_link(first, 777, "student")
+    service.complete_telegram_link(second, 777, "student")
+
+
+def test_telegram_cannot_be_linked_to_two_accounts() -> None:
+    """[FR-014] [SEC-001] Один Telegram — один акаунт; свій же можна оновити."""
+    repo, first, second = _pair()
+    service = make_service(repo, _Sent())
+    for user in (first, first):
+        token = _token_from(service.start_telegram_link(current(user))[0])
+        service.complete_telegram_link(token, 777, "student")
+    token = _token_from(service.start_telegram_link(current(second))[0])
+    with pytest.raises(TelegramAlreadyLinkedError):
+        service.complete_telegram_link(token, 777, "student")
+
+
+def test_bot_replies_to_bad_or_missing_token() -> None:
+    """[FR-014] Бот пояснює, що робити, якщо токен хибний або відсутній."""
+    repo, _, user = _pair()
+    sent = _Sent()
+    service = make_service(repo, sent)
+    service.handle_bot_update(_start_update(777, "/start nonsense"))
+    service.handle_bot_update(_start_update(777, "/start"))
+    assert user.telegram_id is None
+    assert "застаріло" in sent.telegrams[0][1]
+    assert "профіль" in sent.telegrams[1][1]
+
+
+@pytest.mark.parametrize(
+    "update",
+    [
+        {},
+        {"message": "x"},
+        {"message": {"text": "/start t", "from": {"id": 1}, "chat": {"id": 2}}},
+        {
+            "message": {
+                "text": "/start t",
+                "from": {"id": 1},
+                "chat": {"id": 1, "type": "group"},
+            }
+        },
+        {"message": {"text": "привіт", "from": {"id": 1}, "chat": {"id": 1}}},
+        {"message": {"from": {"id": "x"}, "chat": {"id": 1, "type": "private"}}},
+    ],
+    ids=["empty", "not-dict", "chat-mismatch", "group", "not-command", "bad-id"],
+)
+def test_bot_ignores_unrelated_updates(update) -> None:
+    """[FR-014] [SEC-001] Чужі оновлення й групові чати ігноруються без відповіді."""
+    repo, _, user = _pair()
+    sent = _Sent()
+    make_service(repo, sent).handle_bot_update(update)
+    assert sent.telegrams == [] and user.telegram_id is None
+
+
+def test_start_link_requires_configured_bot() -> None:
+    """[FR-014] Без налаштованого бота посилання не видається."""
+    repo, _, user = _pair()
+    with pytest.raises(TelegramNotConfiguredError):
+        make_service(repo, _Sent(), NotificationSettings()).start_telegram_link(
+            current(user)
+        )
+    no_secret = NotificationSettings(
+        telegram_bot_token="1:a", telegram_bot_username="bot"
+    )
+    assert not no_secret.telegram_enabled
+
+
+def test_update_preferences_and_unlink() -> None:
+    """[FR-014] Приховування лише контакту, вимкнення каналів і відв'язування."""
+    repo, _, user = _pair(telegram_id=5, telegram_username="student")
+    service = make_service(repo, _Sent())
     me = current(user)
-
-    linked = service.link_telegram(me, signed(login_fields()))
-    assert linked.telegram_id == 777 and linked.telegram_username == "student"
-    assert linked.public_telegram_handle() == "@student"
-
     hidden = service.update_preferences(me, telegram_contact_hidden=True)
     assert hidden.public_telegram_handle() is None
     assert hidden.telegram_username == "student"
-
     off = service.update_preferences(me, notify_email=False, notify_telegram=False)
     assert off.notify_email is False and off.notify_telegram is False
-
     unlinked = service.unlink_telegram(me)
     assert unlinked.telegram_id is None and unlinked.telegram_username is None
     assert unlinked.telegram_contact_hidden is False
 
 
-def test_telegram_cannot_be_linked_to_two_accounts() -> None:
-    """[FR-014] [SEC-001] Один Telegram — один акаунт; повторна прив'язка свого ок."""
-    repo, first, second = _pair()
+def test_webhook_secret_comparison() -> None:
+    """[SEC-001] Секрет вебхука порівнюється точно; без секрету сервера — завжди ні."""
+    repo = InMemoryUserRepository()
     service = make_service(repo, _Sent())
-    service.link_telegram(current(first), signed(login_fields()))
-    service.link_telegram(current(first), signed(login_fields()))
-    with pytest.raises(TelegramAlreadyLinkedError):
-        service.link_telegram(current(second), signed(login_fields()))
-
-
-def test_link_requires_configured_bot_and_valid_signature() -> None:
-    """[FR-014] Без бота — помилка конфігурації, з хибним підписом — відмова."""
-    repo, _, user = _pair()
-    with pytest.raises(TelegramNotConfiguredError):
-        make_service(repo, _Sent(), NotificationSettings()).link_telegram(
-            current(user), signed(login_fields())
-        )
-    with pytest.raises(InvalidTelegramLoginError):
-        make_service(repo, _Sent()).link_telegram(
-            current(user), {**login_fields(), "hash": "bad"}
-        )
+    assert service.webhook_secret_matches(WEBHOOK_SECRET)
+    assert not service.webhook_secret_matches("wrong")
+    assert not service.webhook_secret_matches(None)
+    assert not service.webhook_secret_matches("")
+    unset = make_service(repo, _Sent(), NotificationSettings())
+    assert not unset.webhook_secret_matches("")
 
 
 # -- контакт продавця ---------------------------------------------------------
@@ -472,7 +517,7 @@ def test_api_requires_session(client: TestClient) -> None:
     """[FR-014] [SEC-001] Без сесії налаштування сповіщень недоступні (401)."""
     assert client.get("/api/v1/me/notifications").status_code == 401
     assert client.patch("/api/v1/me/notifications", json={}).status_code == 401
-    assert client.put("/api/v1/me/telegram", json={}).status_code == 401
+    assert client.post("/api/v1/me/telegram/link").status_code == 401
     assert client.delete("/api/v1/me/telegram").status_code == 401
 
 
@@ -501,15 +546,24 @@ def test_api_get_and_patch_settings(client: TestClient, notifications_api) -> No
     assert patched.json()["telegram_enabled"] is True
 
 
-def test_api_link_hide_and_unlink_telegram(
-    client: TestClient, notifications_api
-) -> None:
-    """[FR-014] Прив'язка через підпис, приховування в контактах, відв'язування."""
+def test_api_link_via_bot_and_unlink(client: TestClient, notifications_api) -> None:
+    """[FR-014] Посилання, /start у боті (вебхук), приховати, відв'язати."""
     notifications_api()
-    linked = client.put("/api/v1/me/telegram", json=signed(login_fields()))
-    assert linked.status_code == 200
-    assert linked.json()["telegram"]["linked"] is True
-    assert linked.json()["telegram"]["username"] == "student"
+    link = client.post("/api/v1/me/telegram/link")
+    assert link.status_code == 201
+    assert link.headers["cache-control"] == "no-store"
+    assert link.json()["url"].startswith("https://t.me/baraholka_test_bot?start=")
+    assert link.json()["expires_in_seconds"] == LINK_TOKEN_TTL_SECONDS
+
+    hook = client.post(
+        "/api/v1/telegram/webhook",
+        json=_start_update(777, f"/start {_token_from(link.json()['url'])}"),
+        headers={"X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET},
+    )
+    assert hook.status_code == 200 and hook.json() == {"ok": True}
+
+    state = client.get("/api/v1/me/notifications").json()["telegram"]
+    assert state["linked"] is True and state["username"] == "student"
 
     hidden = client.patch(
         "/api/v1/me/notifications", json={"telegram_contact_hidden": True}
@@ -521,25 +575,37 @@ def test_api_link_hide_and_unlink_telegram(
     assert unlinked.json()["telegram"]["contact_hidden"] is False
 
 
-def test_api_link_error_codes(client: TestClient, notifications_api) -> None:
-    """[FR-014] [SEC-001] Хибний підпис — 400, ненастроєний бот — 503."""
-    notifications_api()
-    bad = client.put("/api/v1/me/telegram", json={**login_fields(), "hash": "bad"})
-    assert bad.status_code == 400
+def test_api_link_requires_session_and_configured_bot(
+    client: TestClient, notifications_api
+) -> None:
+    """[FR-014] [SEC-001] Без бота — 503; старий PUT-віджет більше не існує."""
     notifications_api(NotificationSettings())
-    unavailable = client.put("/api/v1/me/telegram", json=signed(login_fields()))
-    assert unavailable.status_code == 503
+    assert client.post("/api/v1/me/telegram/link").status_code == 503
+    assert client.put("/api/v1/me/telegram", json={}).status_code == 405
 
 
-def test_api_link_conflict_is_409(client: TestClient, notifications_api) -> None:
-    """[FR-014] [SEC-001] Telegram, прив'язаний до іншого акаунта, дає 409."""
+def test_webhook_rejects_wrong_or_missing_secret(
+    client: TestClient, notifications_api
+) -> None:
+    """[SEC-001] Вебхук без вірного секрету — 403 і нічого не обробляє."""
     user = notifications_api()
-    other = make_user(telegram_id=777, telegram_username="student")
-    service = app.dependency_overrides[get_notification_service]()
-    service._users.save(other)
-    assert user.user_id != other.user_id
-    response = client.put("/api/v1/me/telegram", json=signed(login_fields()))
-    assert response.status_code == 409
+    token = _token_from(client.post("/api/v1/me/telegram/link").json()["url"])
+    body = _start_update(777, f"/start {token}")
+    assert client.post("/api/v1/telegram/webhook", json=body).status_code == 403
+    wrong = client.post(
+        "/api/v1/telegram/webhook",
+        json=body,
+        headers={"X-Telegram-Bot-Api-Secret-Token": "wrong"},
+    )
+    assert wrong.status_code == 403
+    assert user.telegram_id is None
+
+
+def test_webhook_is_hidden_from_openapi(client: TestClient) -> None:
+    """[SEC-001] Службовий вебхук не потрапляє в публічну документацію API."""
+    paths = client.get("/openapi.json").json()["paths"]
+    assert "/api/v1/telegram/webhook" not in paths
+    assert "/api/v1/me/telegram/link" in paths
 
 
 def test_api_contact_exposes_visible_telegram_only(

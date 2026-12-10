@@ -9,8 +9,8 @@ class TelegramNotConfiguredError(NotificationError):
     """Telegram-бот не налаштовано на сервері."""
 
 
-class InvalidTelegramLoginError(NotificationError):
-    """Підпис Telegram Login відсутній, хибний або застарілий."""
+class InvalidLinkTokenError(NotificationError):
+    """Токен прив'язки Telegram невідомий, використаний або прострочений."""
 
 
 class TelegramAlreadyLinkedError(NotificationError):

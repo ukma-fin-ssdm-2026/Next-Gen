@@ -166,6 +166,7 @@ class NotificationSettings:
     smtp_starttls: bool = True
     telegram_bot_token: str = ""
     telegram_bot_username: str = ""
+    telegram_webhook_secret: str = ""
     min_interval_seconds: int = 600
     app_url: str = "http://localhost:5173"
 
@@ -175,7 +176,11 @@ class NotificationSettings:
 
     @property
     def telegram_enabled(self) -> bool:
-        return bool(self.telegram_bot_token and self.telegram_bot_username)
+        return bool(
+            self.telegram_bot_token
+            and self.telegram_bot_username
+            and self.telegram_webhook_secret
+        )
 
     @classmethod
     def from_env(cls) -> "NotificationSettings":
@@ -203,6 +208,7 @@ class NotificationSettings:
             telegram_bot_username=os.getenv("TELEGRAM_BOT_USERNAME", "")
             .strip()
             .lstrip("@"),
+            telegram_webhook_secret=os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip(),
             min_interval_seconds=_int("NOTIFY_MIN_INTERVAL_SECONDS", 600, 0),
             app_url=os.getenv("FRONTEND_URL", "http://localhost:5173")
             .strip()

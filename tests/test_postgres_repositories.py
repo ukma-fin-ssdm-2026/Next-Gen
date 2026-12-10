@@ -2354,3 +2354,29 @@ def test_pg_notification_throttle_is_atomic_per_conversation(pg_session) -> None
     assert throttle.try_acquire(
         user.user_id, conversation_id, now + timedelta(minutes=10), interval
     )
+
+
+def test_telegram_link_tokens_are_single_use_and_expire(session) -> None:
+    """[FR-014] Токен прив'язки Telegram діє раз і до терміну; чужі лишаються."""
+    from datetime import timedelta
+
+    from src.repositories.postgres_telegram_links import PostgresTelegramLinkRepository
+
+    users = PostgresUserRepository(session)
+    first, second = users.save(make_user()), users.save(make_user())
+    links = PostgresTelegramLinkRepository(session)
+    now = datetime.now(timezone.utc)
+    soon = now + timedelta(minutes=10)
+
+    links.issue(first.user_id, "hash-a", soon, now)
+    links.issue(second.user_id, "hash-b", soon, now)
+    assert links.consume("hash-a", now) == first.user_id
+    assert links.consume("hash-a", now) is None
+
+    links.issue(second.user_id, "hash-c", soon, now)
+    assert links.consume("hash-b", now) is None
+    assert links.consume("hash-c", soon + timedelta(seconds=1)) is None
+
+    links.issue(first.user_id, "hash-d", soon, now)
+    links.issue(second.user_id, "hash-e", soon + timedelta(minutes=30), soon)
+    assert links.consume("hash-d", now) is None

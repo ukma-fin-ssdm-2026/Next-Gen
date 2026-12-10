@@ -1,6 +1,6 @@
 """Схеми налаштувань сповіщень і Telegram-прив'язки."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 
 class TelegramState(BaseModel):
@@ -35,15 +35,8 @@ class NotificationSettingsUpdate(BaseModel):
     )
 
 
-class TelegramLoginPayload(BaseModel):
-    """Дані Telegram Login Widget; додаткові поля потрібні для перевірки підпису."""
+class TelegramLinkResponse(BaseModel):
+    """Одноразове посилання на бота для прив'язки Telegram."""
 
-    model_config = ConfigDict(extra="allow")
-
-    id: int = Field(..., description="Telegram ID")
-    auth_date: int = Field(..., description="Час входу (unix)")
-    hash: str = Field(..., min_length=1, max_length=128, description="Підпис Telegram")
-    first_name: str | None = Field(None, max_length=256)
-    last_name: str | None = Field(None, max_length=256)
-    username: str | None = Field(None, max_length=64)
-    photo_url: str | None = Field(None, max_length=500)
+    url: str = Field(..., description="Посилання t.me на бота з одноразовим токеном")
+    expires_in_seconds: int = Field(..., description="Скільки секунд посилання діє")
