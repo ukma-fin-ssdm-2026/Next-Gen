@@ -2048,7 +2048,7 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
           <label><span>Ім’я</span><input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} required /></label>
         </section>
 
-        <section className="form-block contact-block">
+        <section className="form-block">
           <div className="form-block-head"><div><h2>Контакти</h2><p className="form-hint">Їх бачать лише авторизовані користувачі.</p></div></div>
           <div className="contact-fields">
             <label><span>Пошта акаунта</span><input className="field-locked" value={contact} disabled readOnly /></label>

@@ -89,7 +89,7 @@ export function NotificationsPanel({ onError, onNotice, onChanged }: {
         <input type="checkbox" checked={settings.email_enabled} disabled={busy || !settings.email_available} onChange={(event) => void update({ email_enabled: event.target.checked })} />
         <span>
           <strong>Email</strong>
-          <small>{settings.email_available ? `Листи на ${settings.email}` : "Пошта на сервері ще не налаштована"}</small>
+          <small>{settings.email_available ? `Листи на ${settings.email}` : "Work in progress"}</small>
         </span>
       </label>
 
