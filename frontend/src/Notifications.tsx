@@ -129,6 +129,7 @@ export function NotificationsPanel({ onError, onNotice }: {
           </div>
         )}
       </div>
+      <p className="notify-saved">Налаштування сповіщень зберігаються одразу, окремо від кнопки «Зберегти профіль».</p>
     </section>
   );
 }

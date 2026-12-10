@@ -2009,7 +2009,7 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
 
   return (
     <main className="page-main narrow-page">
-      <PageHeading eyebrow="Ваш обліковий запис" title="Профіль" />
+      <PageHeading eyebrow="Ваш обліковий запис" title="Налаштування профілю" />
       <form className="profile-form" onSubmit={(event) => void onSubmit(event)}>
         <section className="form-block profile-top">
           <Avatar name={user.display_name} url={user.avatar_url} className="avatar-xl" />
@@ -2048,14 +2048,14 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
           </div>
         </section>
 
+        <NotificationsPanel onError={onError} onNotice={onNotice} />
+
         {formError && <p className="form-error" role="alert">{formError}</p>}
         <div className="form-actions sticky-actions">
           <button className="button button-primary" type="submit" disabled={saving}>{saving ? "Зберігаємо…" : "Зберегти профіль"}</button>
           <Link className="button button-text" to="/my">Мої оголошення</Link>
         </div>
       </form>
-
-      <NotificationsPanel onError={onError} onNotice={onNotice} />
 
       {cropFile && cropSrc && (
         <PhotoCropper
