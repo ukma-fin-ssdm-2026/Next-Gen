@@ -1,8 +1,19 @@
+import pytest
 from fastapi.testclient import TestClient
 
+from src.api.deps import get_db_session
 from src.api.main import app
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def in_memory_storage():
+    """Тести спираються на seed-оголошення з пам'яті й не залежать від DATABASE_URL."""
+    app.dependency_overrides[get_db_session] = lambda: None
+    yield
+    app.dependency_overrides.pop(get_db_session, None)
+
 
 LISTING_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
 

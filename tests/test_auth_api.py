@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from src.api.deps import (
     get_auth_service,
     get_auth_session_store,
+    get_blocked_notice_store,
     get_entra_oidc_client,
     get_entra_settings,
     get_oidc_flow_store,
@@ -86,7 +87,9 @@ def auth_http_client(monkeypatch):
     app.dependency_overrides[get_entra_settings] = lambda: settings
     app.dependency_overrides[get_entra_oidc_client] = lambda: oidc
     app.dependency_overrides[get_oidc_flow_store] = lambda: flows
+    notices = InMemoryAuthSessionStore(ttl_seconds=600)
     app.dependency_overrides[get_auth_session_store] = lambda: sessions
+    app.dependency_overrides[get_blocked_notice_store] = lambda: notices
     app.dependency_overrides[get_auth_service] = lambda: service
     with TestClient(app) as client:
         yield client, oidc, repository, sessions
