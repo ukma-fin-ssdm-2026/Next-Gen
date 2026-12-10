@@ -130,8 +130,22 @@ export function NotificationsPanel({ onError, onNotice, onChanged }: {
   );
 }
 
-/** Галочка «Використовувати Telegram» у блоці контактів: керує тим самим налаштуванням, що й профіль. */
-export function UseTelegramToggle({ onError, refreshKey = 0 }: { onError: (message: string) => void; refreshKey?: number }) {
+type ContactChoice = "email" | "telegram" | "both";
+
+const CONTACT_CHOICES: { value: ContactChoice; label: string; needsTelegram: boolean }[] = [
+  { value: "email", label: "Пошта", needsTelegram: false },
+  { value: "telegram", label: "Telegram", needsTelegram: true },
+  { value: "both", label: "Telegram і пошта", needsTelegram: true },
+];
+
+function choiceFor(settings: NotificationSettings): ContactChoice {
+  const telegramShown = settings.telegram.linked && Boolean(settings.telegram.username) && !settings.telegram.contact_hidden;
+  if (!telegramShown) return "email";
+  return settings.email_contact_hidden ? "telegram" : "both";
+}
+
+/** Вибір, що бачать покупці в контактах: пошту, Telegram або обидва. Зберігається одразу. */
+export function ContactChannelPicker({ onError, refreshKey = 0 }: { onError: (message: string) => void; refreshKey?: number }) {
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -147,10 +161,13 @@ export function UseTelegramToggle({ onError, refreshKey = 0 }: { onError: (messa
   const { telegram } = settings;
   const usable = telegram.linked && Boolean(telegram.username);
 
-  async function toggle(use: boolean) {
+  async function choose(choice: ContactChoice) {
     setBusy(true);
     try {
-      setSettings(await updateNotificationSettings({ telegram_contact_hidden: !use }));
+      setSettings(await updateNotificationSettings({
+        telegram_contact_hidden: choice === "email",
+        email_contact_hidden: choice === "telegram",
+      }));
     } catch (requestError) {
       onError(errorMessage(requestError));
     } finally {
@@ -158,15 +175,19 @@ export function UseTelegramToggle({ onError, refreshKey = 0 }: { onError: (messa
     }
   }
 
+  const current = choiceFor(settings);
   return (
-    <div className="notify-block use-telegram">
-      <label className="notify-row">
-        <input type="checkbox" checked={usable && !telegram.contact_hidden} disabled={busy || !usable} onChange={(event) => void toggle(event.target.checked)} />
-        <span>
-          <strong>Використовувати Telegram{usable ? ` · @${telegram.username}` : ""}</strong>
-          <small>{usable ? "Покупці побачать ваш Telegram поруч із поштою." : "Підключіть Telegram у налаштуваннях профілю, щоб показувати його в оголошеннях."}</small>
-        </span>
-      </label>
-    </div>
+    <fieldset className="notify-block contact-choice">
+      <legend>Що бачать покупці</legend>
+      <div className="contact-choice-options">
+        {CONTACT_CHOICES.map((option) => (
+          <label key={option.value} className="contact-choice-option">
+            <input type="radio" name="contact-channel" value={option.value} checked={current === option.value} disabled={busy || (option.needsTelegram && !usable)} onChange={() => void choose(option.value)} />
+            <span>{option.value === "email" || !usable ? option.label : option.label.replace("Telegram", `Telegram ${"@" + telegram.username}`)}</span>
+          </label>
+        ))}
+      </div>
+      {!usable && <small>Щоб показувати Telegram, підключіть його в налаштуваннях профілю нижче.</small>}
+    </fieldset>
   );
 }

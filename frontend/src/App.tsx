@@ -59,7 +59,7 @@ import {
 } from "./SupportPanels";
 import { AdminReviewsPanel, MyRatingCard, SellerRatingBlock } from "./SellerRating";
 import { ChatPage, ContactSellerDialog, MessageIcon, useUnreadCount } from "./Chat";
-import { NotificationsPanel, UseTelegramToggle } from "./Notifications";
+import { NotificationsPanel, ContactChannelPicker } from "./Notifications";
 import { Pagination, usePaged } from "./Pagination";
 import type {
   BlockedStatus,
@@ -2049,10 +2049,10 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
         </section>
 
         <section className="form-block contact-block">
-          <div className="form-block-head"><div><h2>Контакти</h2><p className="form-hint">Пошта береться з вашого входу й показується в оголошеннях разом з підключеним Telegram. Телефон і локація підставляються у нові оголошення; контакти бачать лише авторизовані користувачі.</p></div></div>
+          <div className="form-block-head"><div><h2>Контакти</h2><p className="form-hint">Їх бачать лише авторизовані користувачі.</p></div></div>
           <div className="contact-fields">
             <label><span>Пошта акаунта</span><input className="field-locked" value={contact} disabled readOnly /></label>
-            <UseTelegramToggle onError={onError} refreshKey={notifyVersion} />
+            <ContactChannelPicker onError={onError} refreshKey={notifyVersion} />
             <div className="contact-extra">
               <label><span>Телефон <small>необов’язково</small></span><input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={20} placeholder="+380 50 123 45 67" /></label>
               <label><span>Локація <small>необов’язково</small></span><input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={60} placeholder="Київ, Контрактова площа" /></label>
