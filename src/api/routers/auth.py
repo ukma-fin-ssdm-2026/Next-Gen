@@ -55,7 +55,7 @@ from src.services.auth import (
     InvalidIdentityError,
     VerifiedEntraClaims,
 )
-from src.services.auth_sessions import InMemoryAuthSessionStore, InMemoryOidcFlowStore
+from src.services.auth_sessions import AuthSessionStore, OidcFlowStore
 from src.repositories.users import UserRepository
 from src.services.profile import ProfileService
 
@@ -130,7 +130,7 @@ def _frontend_destination(settings: EntraSettings, return_to: str | None) -> str
 
 def _development_login_response(
     settings: EntraSettings,
-    sessions: InMemoryAuthSessionStore,
+    sessions: AuthSessionStore,
     service: AuthService,
     return_to: str | None,
     dev_account: str | None = None,
@@ -228,8 +228,8 @@ def login(
     ] = None,
     settings: EntraSettings = Depends(get_entra_settings),
     oidc: EntraOidcClient = Depends(get_entra_oidc_client),
-    flows: InMemoryOidcFlowStore = Depends(get_oidc_flow_store),
-    sessions: InMemoryAuthSessionStore = Depends(get_auth_session_store),
+    flows: OidcFlowStore = Depends(get_oidc_flow_store),
+    sessions: AuthSessionStore = Depends(get_auth_session_store),
     service: AuthService = Depends(get_auth_service),
 ) -> RedirectResponse:
     try:
@@ -286,9 +286,9 @@ def callback(
     oidc_state: OidcStateCookie = None,
     settings: EntraSettings = Depends(get_entra_settings),
     oidc: EntraOidcClient = Depends(get_entra_oidc_client),
-    flows: InMemoryOidcFlowStore = Depends(get_oidc_flow_store),
-    sessions: InMemoryAuthSessionStore = Depends(get_auth_session_store),
-    notices: InMemoryAuthSessionStore = Depends(get_blocked_notice_store),
+    flows: OidcFlowStore = Depends(get_oidc_flow_store),
+    sessions: AuthSessionStore = Depends(get_auth_session_store),
+    notices: AuthSessionStore = Depends(get_blocked_notice_store),
     service: AuthService = Depends(get_auth_service),
 ) -> RedirectResponse:
     if state is None or oidc_state is None or state != oidc_state:
@@ -406,8 +406,8 @@ def me(
 def blocked_status(
     session_token: SessionCookie = None,
     notice_token: BlockedNoticeCookie = None,
-    sessions: InMemoryAuthSessionStore = Depends(get_auth_session_store),
-    notices: InMemoryAuthSessionStore = Depends(get_blocked_notice_store),
+    sessions: AuthSessionStore = Depends(get_auth_session_store),
+    notices: AuthSessionStore = Depends(get_blocked_notice_store),
     users: UserRepository = Depends(get_user_repository),
 ) -> BlockedStatusResponse:
     user_id = None
@@ -430,7 +430,7 @@ def blocked_status(
 )
 def logout(
     session_token: SessionCookie = None,
-    sessions: InMemoryAuthSessionStore = Depends(get_auth_session_store),
+    sessions: AuthSessionStore = Depends(get_auth_session_store),
 ) -> Response:
     if session_token is not None:
         sessions.revoke(session_token)

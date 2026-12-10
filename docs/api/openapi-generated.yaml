@@ -2061,6 +2061,18 @@ paths:
       responses:
         '204':
           description: Successful Response
+        '503':
+          description: База даних тимчасово недоступна (REL-03); повторіть запит пізніше
+          headers:
+            Retry-After:
+              description: Через скільки секунд варто повторити запит
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              example:
+                detail: База даних тимчасово недоступна. Спробуйте за кілька секунд.
   /api/v1/auth/me/avatar:
     put:
       tags:

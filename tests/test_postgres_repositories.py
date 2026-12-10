@@ -2385,3 +2385,59 @@ def test_telegram_link_tokens_are_single_use_and_expire(session) -> None:
     links.issue(first.user_id, "hash-d", soon, now)
     links.issue(second.user_id, "hash-e", soon + timedelta(minutes=30), soon)
     assert links.consume("hash-d", now) is None
+
+
+def test_pg_auth_sessions_are_shared_between_store_instances(session) -> None:
+    """[SEC-001] [REL-07] Сесію, створену одним «воркером», бачить і інший."""
+    from src.repositories.postgres_auth_sessions import (
+        NOTICE_KIND,
+        PostgresAuthSessionStore,
+    )
+
+    user = PostgresUserRepository(session).save(make_user())
+    worker_a = PostgresAuthSessionStore(session)
+    worker_b = PostgresAuthSessionStore(session)
+
+    token = worker_a.create(user.user_id)
+    assert worker_b.resolve(token) == user.user_id
+    assert worker_b.resolve("invalid") is None
+
+    notice = PostgresAuthSessionStore(session, ttl_seconds=60, kind=NOTICE_KIND)
+    assert notice.resolve(token) is None  # різні види не змішуються
+
+    worker_b.revoke(token)
+    assert worker_a.resolve(token) is None
+
+    first, second = worker_a.create(user.user_id), worker_a.create(user.user_id)
+    assert worker_b.revoke_user(user.user_id) == 2
+    assert worker_a.resolve(first) is None and worker_a.resolve(second) is None
+
+
+def test_pg_auth_sessions_expire_and_store_only_hash(session) -> None:
+    """[SEC-001] Прострочена сесія не діє, а в БД немає самого токена."""
+    from sqlalchemy import select
+
+    from src.db.models import AuthSessionRow
+    from src.repositories.postgres_auth_sessions import PostgresAuthSessionStore
+
+    user = PostgresUserRepository(session).save(make_user())
+    expired = PostgresAuthSessionStore(session, ttl_seconds=-1)
+    token = expired.create(user.user_id)
+    assert PostgresAuthSessionStore(session).resolve(token) is None
+
+    live = PostgresAuthSessionStore(session).create(user.user_id)
+    stored = session.execute(select(AuthSessionRow.token_hash)).scalars().all()
+    assert live not in stored and all(len(item) == 64 for item in stored)
+
+
+def test_pg_oidc_flow_is_single_use_and_expires(session) -> None:
+    """[SEC-001] Стан OIDC можна забрати лише раз і лише до завершення терміну."""
+    from src.repositories.postgres_auth_sessions import PostgresOidcFlowStore
+
+    flow = {"state": "abc", "code_verifier": "xyz", "claims": {"n": 1}}
+    PostgresOidcFlowStore(session).save("abc", flow)
+    assert PostgresOidcFlowStore(session).pop("abc") == flow
+    assert PostgresOidcFlowStore(session).pop("abc") is None
+
+    PostgresOidcFlowStore(session, ttl_seconds=-1).save("old", flow)
+    assert PostgresOidcFlowStore(session).pop("old") is None

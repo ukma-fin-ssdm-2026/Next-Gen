@@ -309,7 +309,8 @@ def test_catalog_recovers_when_database_is_back() -> None:
 def test_openapi_declares_503_only_where_database_is_used() -> None:
     """[TP-037] [FR-006]
     Контракт: 503 з Retry-After є в операціях, що відкривають сесію БД, і відсутній
-    там, де БД не використовується (/health, вихід із системи).
+    там, де БД не використовується (/health). Вихід із системи відкликає сесію в
+    PostgreSQL, тож теж може відповісти 503.
     """
     paths = app.openapi()["paths"]
 
@@ -320,7 +321,7 @@ def test_openapi_declares_503_only_where_database_is_used() -> None:
     assert "503" in paths["/api/v1/favorites"]["get"]["responses"]
 
     assert "503" not in paths["/health"]["get"]["responses"]
-    assert "503" not in paths["/api/v1/auth/logout"]["post"]["responses"]
+    assert "503" in paths["/api/v1/auth/logout"]["post"]["responses"]
 
     for auth_path in ("/api/v1/auth/login", "/api/v1/auth/callback", "/api/v1/auth/me"):
         auth_503 = paths[auth_path]["get"]["responses"]["503"]
