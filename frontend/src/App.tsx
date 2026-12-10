@@ -60,7 +60,7 @@ import {
 } from "./SupportPanels";
 import { AdminReviewsPanel, MyRatingCard, SellerRatingBlock } from "./SellerRating";
 import { ChatPage, ContactSellerDialog, MessageIcon, useUnreadCount } from "./Chat";
-import { NotificationsPanel, TelegramConnect, TelegramContacts, useContactPreview, useNotificationSettings } from "./Notifications";
+import { NotificationsPanel, TelegramConnect, TelegramContacts, useAccountContacts, useNotificationSettings } from "./Notifications";
 import { Pagination, usePaged } from "./Pagination";
 import type {
   BlockedStatus,
@@ -883,7 +883,7 @@ function ListingForm({ mode, listing, accountEmail, initialContact, categories, 
   const contact = accountEmail;
   const [phone, setPhone] = useState(initialParts.phone);
   const [location, setLocation] = useState(initialParts.location);
-  const contactPreview = useContactPreview(accountEmail, phone, location);
+  const accountContacts = useAccountContacts(accountEmail);
   const [photos, setPhotos] = useState<PhotoItem[]>(() =>
     [...(listing?.images ?? [])]
       .sort((a, b) => a.display_order - b.display_order)
@@ -1084,10 +1084,13 @@ function ListingForm({ mode, listing, accountEmail, initialContact, categories, 
               <label><span>Опис <small>необов’язково</small></span><textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={5} placeholder="Розкажіть про стан, розмір, чому продаєте" /></label>
             </section>
 
-            <section className="form-block contact-block">
+            <section className="form-block">
               <div className="form-block-head"><span className="form-step">03</span><div><h2>Контакт</h2><p className="form-hint">Його побачать лише авторизовані користувачі.</p></div></div>
               <div className="contact-fields">
-                <label><span>Контакт в оголошенні</span><input className="field-locked" value={contactPreview} disabled readOnly aria-describedby="contact-locked-hint" /></label>
+                <div className="contact-extra">
+                  {accountContacts.email && <label><span>Пошта</span><input className="field-locked" value={accountContacts.email} disabled readOnly aria-describedby="contact-locked-hint" /></label>}
+                  {accountContacts.telegram && <label><span>Telegram</span><input className="field-locked" value={accountContacts.telegram} disabled readOnly aria-describedby="contact-locked-hint" /></label>}
+                </div>
                 <p className="form-hint" id="contact-locked-hint">Змінити можна в <Link className="hint-link" to="/profile">налаштуваннях профілю</Link>.</p>
                 <div className="contact-extra">
                   <label><span>Телефон <small>необов’язково</small></span><input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={20} placeholder="+380 50 123 45 67" aria-invalid={Boolean(phoneError(phone))} />{phoneError(phone) && <em className="field-error">{phoneError(phone)}</em>}</label>

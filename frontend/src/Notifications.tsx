@@ -179,8 +179,8 @@ export function TelegramContacts({ state, hasPhone, hasLocation }: { state: Noti
   );
 }
 
-/** Що покупці побачать як контакт оголошення — за налаштуваннями профілю. */
-export function useContactPreview(email: string, phone: string, location: string): string {
+/** Що покупці побачать із акаунта в оголошенні: пошту та/або Telegram — за налаштуваннями профілю. */
+export function useAccountContacts(email: string): { email: string | null; telegram: string | null } {
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -189,15 +189,12 @@ export function useContactPreview(email: string, phone: string, location: string
       .catch(() => undefined);
     return () => { cancelled = true; };
   }, []);
-  if (!settings) return email;
-  const shown = shownContacts(settings, Boolean(phone.trim()), Boolean(location.trim()));
-  const parts = [
-    shown.email ? email : "",
-    shown.telegram && settings.telegram.username ? `@${settings.telegram.username}` : "",
-    shown.phone ? phone.trim() : "",
-    shown.location ? location.trim() : "",
-  ].filter(Boolean);
-  return parts.length ? parts.join(" · ") : "Нічого не показується";
+  if (!settings) return { email, telegram: null };
+  const shown = shownContacts(settings, false, false);
+  return {
+    email: shown.email ? email : null,
+    telegram: shown.telegram && settings.telegram.username ? `@${settings.telegram.username}` : null,
+  };
 }
 
 /** Кнопка підключення Telegram у кінці блоку «Контакти»; для підключеного Telegram нічого не показує. */
