@@ -22,7 +22,13 @@ from src.domain.categories import Category
 from src.domain.category_suggestions import CategorySuggestion, CategorySuggestionStatus
 from src.domain.exceptions import SellerReviewRateLimitError
 from src.domain.favorites import Favorite
-from src.domain.listings import Listing, ListingCondition, ListingImage, ListingStatus
+from src.domain.listings import (
+    Listing,
+    ListingCondition,
+    ListingImage,
+    ListingSortOrder,
+    ListingStatus,
+)
 from src.domain.moderation import ModerationAction, ModerationActionType
 from src.domain.seller_reviews import REVIEW_WINDOW, SellerReview, SellerReviewStatus
 from src.domain.users import CurrentUser, User, UserRole, utc_now
@@ -472,6 +478,163 @@ class TestPostgresListingRepository:
         listing_repo.delete(saved.id)
         # Після видалення оголошення зображення теж зникають
         assert listing_repo.get(saved.id) is None
+
+
+class TestPostgresCatalogueFiltering:
+    """[TP-003] Фільтри, пошук і сортування каталогу виконуються в SQL (REL-04)."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, session, user_repo, category_repo, listing_repo):
+        self.user = make_user()
+        user_repo.save(self.user)
+        self.other = make_user()
+        user_repo.save(self.other)
+        self.books = make_category()
+        self.gear = make_category()
+        category_repo.add(self.books)
+        category_repo.add(self.gear)
+        session.flush()
+        base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        specs = [
+            (
+                "Calculus textbook",
+                "Stewart, 8th edition",
+                30.0,
+                self.books,
+                self.user,
+                0,
+            ),
+            ("Bicycle", "Mountain bike in good shape", 200.0, self.gear, self.user, 1),
+            ("Lamp", "Desk lamp, 100% LED", 10.0, self.gear, self.other, 2),
+            ("Old notebook", "Notes_2020", 10.0, self.books, self.other, 3),
+        ]
+        for title, desc, price, cat, owner, day in specs:
+            stamp = base.replace(day=day + 1)
+            listing_repo.add(
+                make_listing(
+                    owner.user_id,
+                    cat.id,
+                    title=title,
+                    description=desc,
+                    price=price,
+                    created_at=stamp,
+                    updated_at=stamp,
+                )
+            )
+        withdrawn_at = base.replace(day=10)
+        listing_repo.add(
+            make_listing(
+                self.user.user_id,
+                self.books.id,
+                title="Withdrawn book",
+                status=ListingStatus.WITHDRAWN,
+                created_at=withdrawn_at,
+                updated_at=withdrawn_at,
+            )
+        )
+        session.flush()
+
+    def titles(self, listing_repo, **kwargs):
+        items, total = listing_repo.public_page(0, 50, **kwargs)
+        return [item.title for item in items], total
+
+    def test_filters_by_category_seller_and_price(self, listing_repo):
+        """[FR-008] Категорія, продавець і межі ціни (включно) звужують вибірку;
+        знятих з публікації оголошень у каталозі немає.
+        """
+        titles, total = self.titles(listing_repo, category_id=self.books.id)
+        assert sorted(titles) == ["Calculus textbook", "Old notebook"]
+        assert total == 2
+        titles, _ = self.titles(listing_repo, seller_id=self.other.user_id)
+        assert sorted(titles) == ["Lamp", "Old notebook"]
+        titles, _ = self.titles(listing_repo, min_price=10.0, max_price=30.0)
+        assert sorted(titles) == ["Calculus textbook", "Lamp", "Old notebook"]
+
+    def test_search_is_case_insensitive_and_escapes_wildcards(self, listing_repo):
+        """[FR-007] Пошук у назві й описі без урахування регістру; `%` і `_`
+        шукаються як звичайні символи, а не як шаблон.
+        """
+        assert self.titles(listing_repo, query="  BICYCLE ")[0] == ["Bicycle"]
+        assert self.titles(listing_repo, query="mountain")[0] == ["Bicycle"]
+        assert self.titles(listing_repo, query="100%")[0] == ["Lamp"]
+        assert self.titles(listing_repo, query="notes_2020")[0] == ["Old notebook"]
+        assert self.titles(listing_repo, query="%")[0] == ["Lamp"]
+        assert self.titles(listing_repo, query="zzz") == ([], 0)
+
+    def test_sorting_and_stable_pagination(self, listing_repo):
+        """[FR-008] Сортування за датою й ціною; за однакової ціни спершу
+        новіші; total не залежить від skip/limit, а порожня сторінка за
+        межами вибірки повертає правильний total.
+        """
+        newest, _ = self.titles(listing_repo, sort_order=ListingSortOrder.NEWEST)
+        assert newest == ["Old notebook", "Lamp", "Bicycle", "Calculus textbook"]
+        oldest, _ = self.titles(listing_repo, sort_order=ListingSortOrder.OLDEST)
+        assert oldest == list(reversed(newest))
+        cheap, _ = self.titles(listing_repo, sort_order=ListingSortOrder.PRICE_ASC)
+        assert cheap == ["Old notebook", "Lamp", "Calculus textbook", "Bicycle"]
+        dear, _ = self.titles(listing_repo, sort_order=ListingSortOrder.PRICE_DESC)
+        assert dear == ["Bicycle", "Calculus textbook", "Old notebook", "Lamp"]
+        page, total = listing_repo.public_page(
+            1, 2, sort_order=ListingSortOrder.PRICE_ASC
+        )
+        assert [item.title for item in page] == ["Lamp", "Calculus textbook"]
+        assert total == 4
+        assert listing_repo.public_page(10, 2) == ([], 4)
+
+    def test_service_uses_database_filtering_instead_of_list_all(
+        self, session, listing_repo, monkeypatch
+    ):
+        """[FR-006] [FR-007] Сервіс із PostgreSQL-репозиторієм не завантажує всі
+        оголошення (`list_all`) для пошуку й фільтрів.
+        """
+        from src.services.listings import ListingService
+
+        def forbidden():
+            raise AssertionError("list_all не має викликатися для пошуку")
+
+        monkeypatch.setattr(listing_repo, "list_all", forbidden)
+        service = ListingService(listing_repo)
+        items, total = service.search_public(0, 10, query="lamp", max_price=50)
+        assert [item.title for item in items] == ["Lamp"]
+        assert total == 1
+
+
+@pytest.mark.skipif(
+    not os.getenv("DATABASE_URL", "").startswith("postgresql"),
+    reason="Потрібен реальний PostgreSQL (DATABASE_URL): регістр кирилиці.",
+)
+def test_postgres_search_matches_cyrillic_case_insensitively() -> None:
+    """[FR-007] На PostgreSQL пошук за кирилицею не залежить від регістру."""
+    eng = create_engine(os.environ["DATABASE_URL"])
+    Base.metadata.create_all(eng)
+    connection = eng.connect()
+    transaction = connection.begin()
+    sess = sessionmaker(bind=connection, autocommit=False, autoflush=False)()
+    try:
+        user = make_user()
+        PostgresUserRepository(sess).save(user)
+        category = make_category()
+        PostgresCategoryRepository(sess).add(category)
+        sess.flush()
+        repo = PostgresListingRepository(sess)
+        repo.add(
+            make_listing(
+                user.user_id,
+                category.id,
+                title="Підручник з МАТЕМАТИКИ",
+                description="Майже новий",
+            )
+        )
+        sess.flush()
+        found, _ = repo.public_page(0, 10, query="математики")
+        assert [item.title for item in found] == ["Підручник з МАТЕМАТИКИ"]
+        found, _ = repo.public_page(0, 10, query="НОВИЙ")
+        assert len(found) == 1
+    finally:
+        sess.close()
+        transaction.rollback()
+        connection.close()
+        eng.dispose()
 
 
 # ---------------------------------------------------------------------------

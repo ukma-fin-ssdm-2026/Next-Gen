@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from src.db.converters import (
@@ -11,7 +11,7 @@ from src.db.converters import (
     listing_row_to_domain,
 )
 from src.db.models import ListingImageRow, ListingRow
-from src.domain.listings import Listing, ListingStatus
+from src.domain.listings import Listing, ListingSortOrder, ListingStatus
 
 
 class PostgresListingRepository:
@@ -43,6 +43,66 @@ class PostgresListingRepository:
             return [listing_row_to_domain(row) for row, _ in rows], rows[0][1]
         total = self._session.scalar(
             select(func.count()).select_from(ListingRow).where(active)
+        )
+        return [], total
+
+    def public_page(
+        self,
+        skip: int,
+        limit: int,
+        *,
+        category_id: UUID | None = None,
+        seller_id: UUID | None = None,
+        query: str | None = None,
+        min_price: float | None = None,
+        max_price: float | None = None,
+        sort_order: ListingSortOrder = ListingSortOrder.NEWEST,
+    ) -> tuple[list[Listing], int]:
+        """Каталог з фільтрами, пошуком і сортуванням у SQL (REL-04).
+
+        Семантика збігається з фільтрацією в пам'яті: пошук без урахування
+        регістру в назві або описі (спецсимволи `%` і `_` екрануються), ціна
+        включно з межами, а за однакової ціни новіші оголошення йдуть першими.
+        """
+        conditions = [ListingRow.status == ListingStatus.ACTIVE.value]
+        if seller_id is not None:
+            conditions.append(ListingRow.user_id == seller_id)
+        if category_id is not None:
+            conditions.append(ListingRow.category_id == category_id)
+        needle = query.strip() if query else ""
+        if needle:
+            conditions.append(
+                or_(
+                    ListingRow.title.icontains(needle, autoescape=True),
+                    ListingRow.description.icontains(needle, autoescape=True),
+                )
+            )
+        if min_price is not None:
+            conditions.append(ListingRow.price >= min_price)
+        if max_price is not None:
+            conditions.append(ListingRow.price <= max_price)
+
+        if sort_order == ListingSortOrder.PRICE_ASC:
+            order = [ListingRow.price.asc(), ListingRow.created_at.desc()]
+        elif sort_order == ListingSortOrder.PRICE_DESC:
+            order = [ListingRow.price.desc(), ListingRow.created_at.desc()]
+        elif sort_order == ListingSortOrder.OLDEST:
+            order = [ListingRow.created_at.asc()]
+        else:
+            order = [ListingRow.created_at.desc()]
+
+        stmt = (
+            select(ListingRow, func.count().over())
+            .where(*conditions)
+            .order_by(*order, ListingRow.listing_id)
+            .offset(skip)
+            .limit(limit)
+        )
+        rows = self._session.execute(stmt).all()
+        if rows:
+            return [listing_row_to_domain(row) for row, _ in rows], rows[0][1]
+        total = self._session.scalar(
+            select(func.count()).select_from(ListingRow).where(*conditions)
         )
         return [], total
 

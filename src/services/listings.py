@@ -27,6 +27,7 @@ from src.domain.users import CurrentUser, User
 from src.repositories.favorites import FavoriteRepository
 from src.repositories.image_storage import ImageStorage, InMemoryImageStorage
 from src.repositories.listings import (
+    FilteredCatalogueRepository,
     ListingRepository,
     PagedCatalogueRepository,
     get_listing_mutation_lock,
@@ -95,6 +96,17 @@ class ListingService:
             and isinstance(self._repository, PagedCatalogueRepository)
         ):
             return self._repository.newest_public_page(skip, limit)
+        if isinstance(self._repository, FilteredCatalogueRepository):
+            return self._repository.public_page(
+                skip,
+                limit,
+                category_id=category_id,
+                seller_id=seller_id,
+                query=query,
+                min_price=min_price,
+                max_price=max_price,
+                sort_order=sort_order,
+            )
         items = [item for item in self._repository.list_all() if item.is_public()]
         if seller_id is not None:
             items = [item for item in items if item.user_id == seller_id]

@@ -105,6 +105,81 @@ def test_engine_is_built_with_connect_pool_and_query_timeouts(monkeypatch) -> No
     assert captured["hide_parameters"] is True
 
 
+def test_engine_pool_size_defaults_and_can_be_overridden(monkeypatch) -> None:
+    """[TP-037] [FR-006]
+    Без налаштувань пул має 5 постійних і 10 тимчасових з'єднань; обидва
+    значення можна задати явно, щоб підняти межу одночасних запитів до БД.
+    """
+    captured: dict = {}
+
+    def fake_create_engine(url, **kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(db_engine, "create_engine", fake_create_engine)
+
+    db_engine.build_engine(URL, connect_timeout=4, pool_timeout=9, statement_timeout=7)
+    assert (captured["pool_size"], captured["max_overflow"]) == (5, 10)
+
+    db_engine.build_engine(
+        URL,
+        connect_timeout=4,
+        pool_timeout=9,
+        statement_timeout=7,
+        pool_size=20,
+        max_overflow=0,
+    )
+    assert (captured["pool_size"], captured["max_overflow"]) == (20, 0)
+
+
+@pytest.mark.parametrize(
+    ("name", "minimum", "raw", "expected"),
+    [
+        ("DB_POOL_SIZE", 1, "", db_engine.DEFAULT_DB_POOL_SIZE),
+        ("DB_POOL_SIZE", 1, " 20 ", 20),
+        ("DB_MAX_OVERFLOW", 0, "", db_engine.DEFAULT_DB_MAX_OVERFLOW),
+        ("DB_MAX_OVERFLOW", 0, "0", 0),
+    ],
+)
+def test_pool_env_accepts_default_and_valid_values(
+    monkeypatch, name, minimum, raw, expected
+) -> None:
+    """[TP-037] [FR-006]
+    Порожня змінна дає значення за замовчуванням; допустимі цілі читаються як є
+    (для `DB_MAX_OVERFLOW` дозволено 0).
+    """
+    monkeypatch.setenv(name, raw)
+    default = (
+        db_engine.DEFAULT_DB_POOL_SIZE
+        if name == "DB_POOL_SIZE"
+        else db_engine.DEFAULT_DB_MAX_OVERFLOW
+    )
+    assert db_engine.read_pool_setting(name, default, minimum=minimum) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "minimum", "raw"),
+    [
+        ("DB_POOL_SIZE", 1, "0"),
+        ("DB_POOL_SIZE", 1, "-3"),
+        ("DB_POOL_SIZE", 1, "abc"),
+        ("DB_MAX_OVERFLOW", 0, "-1"),
+        ("DB_MAX_OVERFLOW", 0, "1.5"),
+    ],
+)
+def test_pool_env_rejects_invalid_values_at_startup(
+    monkeypatch, name, minimum, raw
+) -> None:
+    """[TP-037] [FR-006]
+    Нуль у `DB_POOL_SIZE`, від'ємні та нечислові значення зупиняють старт з
+    `RuntimeError`, а не вимикають доступ до БД непомітно.
+    """
+    monkeypatch.setenv("DATABASE_URL", URL)
+    monkeypatch.setenv(name, raw)
+    with pytest.raises(RuntimeError, match=name):
+        db_engine.validate_database_settings()
+
+
 def _unavailable_session(exc: Exception):
     def override():
         raise exc

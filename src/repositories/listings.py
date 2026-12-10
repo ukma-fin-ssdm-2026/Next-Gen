@@ -4,12 +4,37 @@ from threading import RLock
 from typing import Protocol, runtime_checkable
 from uuid import UUID
 
-from src.domain.listings import Listing, build_seed_listings
+from src.domain.listings import Listing, ListingSortOrder, build_seed_listings
 
 
 @runtime_checkable
 class PagedCatalogueRepository(Protocol):
     def newest_public_page(self, skip: int, limit: int) -> tuple[list[Listing], int]:
+        """Повертає сторінку активних оголошень та повну кількість збігів."""
+        ...
+
+
+@runtime_checkable
+class FilteredCatalogueRepository(Protocol):
+    """Необов'язкова можливість сховища: фільтри, пошук і сортування на боці БД.
+
+    Без неї сервіс завантажує всі оголошення в пам'ять (`list_all`) і фільтрує
+    їх у Python (REL-04); реалізація для PostgreSQL повертає лише потрібну
+    сторінку.
+    """
+
+    def public_page(
+        self,
+        skip: int,
+        limit: int,
+        *,
+        category_id: UUID | None = None,
+        seller_id: UUID | None = None,
+        query: str | None = None,
+        min_price: float | None = None,
+        max_price: float | None = None,
+        sort_order: ListingSortOrder = ListingSortOrder.NEWEST,
+    ) -> tuple[list[Listing], int]:
         """Повертає сторінку активних оголошень та повну кількість збігів."""
         ...
 

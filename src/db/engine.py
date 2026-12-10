@@ -14,6 +14,11 @@ from sqlalchemy.orm import Session, sessionmaker
 DEFAULT_DB_CONNECT_TIMEOUT_SECONDS = 5
 DEFAULT_DB_POOL_TIMEOUT_SECONDS = 10
 DEFAULT_DB_STATEMENT_TIMEOUT_SECONDS = 10
+# Розмір пулу з'єднань на один процес API: `pool_size` постійних з'єднань і до
+# `max_overflow` тимчасових понад них. Разом вони обмежують кількість запитів до
+# PostgreSQL, що виконуються одночасно; решта чекає до DB_POOL_TIMEOUT_SECONDS.
+DEFAULT_DB_POOL_SIZE = 5
+DEFAULT_DB_MAX_OVERFLOW = 10
 # Мертве з'єднання в пулі (обрив мережі) виявляється через TCP keepalive.
 DB_KEEPALIVES_IDLE_SECONDS = 10
 DB_KEEPALIVES_INTERVAL_SECONDS = 5
@@ -62,6 +67,24 @@ def read_timeout_seconds(name: str, default: int) -> int:
     return value
 
 
+def read_pool_setting(name: str, default: int, *, minimum: int) -> int:
+    """Читає розмір пулу з'єднань зі змінної середовища.
+
+    Так само, як і тайм-аути, некоректне значення зупиняє старт застосунку
+    (fail fast): пул розміру 0 тихо вимкнув би доступ до бази.
+    """
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise RuntimeError(f"{name} має бути цілим числом, отримано {raw!r}") from None
+    if value < minimum:
+        raise RuntimeError(f"{name} має бути не меншим за {minimum}, отримано {value}")
+    return value
+
+
 def validate_database_settings() -> None:
     """Перевіряє тайм-аути БД під час старту застосунку, до прийому запитів.
 
@@ -78,15 +101,25 @@ def validate_database_settings() -> None:
     read_timeout_seconds(
         "DB_STATEMENT_TIMEOUT_SECONDS", DEFAULT_DB_STATEMENT_TIMEOUT_SECONDS
     )
+    read_pool_setting("DB_POOL_SIZE", DEFAULT_DB_POOL_SIZE, minimum=1)
+    read_pool_setting("DB_MAX_OVERFLOW", DEFAULT_DB_MAX_OVERFLOW, minimum=0)
 
 
 def build_engine(
-    url: str, *, connect_timeout: int, pool_timeout: int, statement_timeout: int
+    url: str,
+    *,
+    connect_timeout: int,
+    pool_timeout: int,
+    statement_timeout: int,
+    pool_size: int = DEFAULT_DB_POOL_SIZE,
+    max_overflow: int = DEFAULT_DB_MAX_OVERFLOW,
 ) -> Engine:
     """Створює Engine, у якого обмежений час кожного етапу роботи з БД.
 
     - `connect_timeout`: встановлення нового з'єднання;
     - `pool_timeout`: очікування вільного з'єднання в пулі;
+    - `pool_size` і `max_overflow`: скільки з'єднань пул тримає й може відкрити
+      понад це (разом = максимум одночасних запитів до БД з одного процесу);
     - `statement_timeout`: виконання запиту на сервері (зокрема очікування
       блокування), PostgreSQL сам скасовує запит;
     - keepalive і `tcp_user_timeout`: обрив мережі на вже відкритому з'єднанні,
@@ -99,8 +132,8 @@ def build_engine(
     return create_engine(
         url,
         pool_pre_ping=True,
-        pool_size=5,
-        max_overflow=10,
+        pool_size=pool_size,
+        max_overflow=max_overflow,
         pool_timeout=pool_timeout,
         hide_parameters=True,
         connect_args={
@@ -130,6 +163,12 @@ def get_engine():
             ),
             statement_timeout=read_timeout_seconds(
                 "DB_STATEMENT_TIMEOUT_SECONDS", DEFAULT_DB_STATEMENT_TIMEOUT_SECONDS
+            ),
+            pool_size=read_pool_setting(
+                "DB_POOL_SIZE", DEFAULT_DB_POOL_SIZE, minimum=1
+            ),
+            max_overflow=read_pool_setting(
+                "DB_MAX_OVERFLOW", DEFAULT_DB_MAX_OVERFLOW, minimum=0
             ),
         )
 
