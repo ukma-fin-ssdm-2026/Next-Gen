@@ -5,6 +5,7 @@ from typing import Annotated, Any, Optional
 from uuid import UUID
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     Field,
     StringConstraints,
@@ -12,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+from src.domain.contact_format import validate_contact_phone
 from src.domain.listings import MAX_LISTING_PRICE, ListingCondition
 
 
@@ -119,6 +121,7 @@ ListingTitleInput = Annotated[
 ListingContactInput = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=3, max_length=200),
+    AfterValidator(validate_contact_phone),
     Field(
         description="Контакт продавця. Крайні пробіли видаляються до перевірки довжини."
     ),

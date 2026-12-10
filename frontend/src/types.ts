@@ -128,6 +128,8 @@ export interface NotificationSettings {
   email_enabled: boolean;
   telegram_enabled: boolean;
   email_contact_hidden: boolean;
+  phone_contact_hidden: boolean;
+  location_contact_hidden: boolean;
   telegram: TelegramState;
 }
 
@@ -136,6 +138,8 @@ export interface NotificationSettingsUpdate {
   telegram_enabled?: boolean;
   telegram_contact_hidden?: boolean;
   email_contact_hidden?: boolean;
+  phone_contact_hidden?: boolean;
+  location_contact_hidden?: boolean;
 }
 
 /** Одноразове посилання на бота для прив'язки Telegram. */

@@ -23,6 +23,7 @@ from src.config import (
 from src.domain.conversations import ChatSettings
 from src.domain.users import CurrentUser
 from src.integrations.entra import EntraOidcClient, MsalEntraOidcClient
+from src.integrations.dev_channels import DevEmailSender, DevTelegramSender
 from src.integrations.mailer import SmtpSender
 from src.integrations.telegram import TelegramSender
 from src.repositories.categories import InMemoryCategoryRepository
@@ -434,6 +435,20 @@ def get_telegram_link_repository(session: DbSession = None):
     return _inmem_telegram_links
 
 
+def _email_channel(settings: NotificationSettings):
+    if settings.dev_fake:
+        return DevEmailSender()
+    return SmtpSender(settings) if settings.email_enabled else None
+
+
+def _telegram_channel(settings: NotificationSettings):
+    if settings.dev_fake:
+        return DevTelegramSender()
+    if settings.telegram_enabled:
+        return TelegramSender(settings.telegram_bot_token)
+    return None
+
+
 def get_notification_service(session: DbSession = None) -> NotificationService:
     """Повертає сервіс сповіщень; канали вмикаються змінними `SMTP_*`/`TELEGRAM_*`."""
     settings = NotificationSettings.from_env()
@@ -443,12 +458,8 @@ def get_notification_service(session: DbSession = None) -> NotificationService:
         get_notification_throttle(session),
         get_telegram_link_repository(session),
         settings,
-        email=SmtpSender(settings) if settings.email_enabled else None,
-        telegram=(
-            TelegramSender(settings.telegram_bot_token)
-            if settings.telegram_enabled
-            else None
-        ),
+        email=_email_channel(settings),
+        telegram=_telegram_channel(settings),
         unread_counter=conversations.total_unread,
     )
 

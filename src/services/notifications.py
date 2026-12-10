@@ -19,6 +19,7 @@ from uuid import UUID
 from src.config import NotificationSettings
 from src.domain.exceptions import ProfileNotFoundError
 from src.domain.notifications import (
+    ContactRequiredError,
     InvalidLinkTokenError,
     TelegramAlreadyLinkedError,
     TelegramNotConfiguredError,
@@ -34,6 +35,9 @@ _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="notify")
 
 LINK_TOKEN_TTL_SECONDS = 600
 _START_COMMAND = "/start"
+DEV_BOT_USERNAME = "dev_fake_bot"
+# Лише для DEV_FAKE_NOTIFICATIONS: хто свідомо відключив фейковий Telegram.
+_dev_unlinked: set[UUID] = set()
 
 
 def submit_in_background(job: Callable[[], object]) -> None:
@@ -161,7 +165,22 @@ class NotificationService:
         return user
 
     def get_user(self, actor: CurrentUser) -> User:
-        return self._get(actor.user_id)
+        user = self._get(actor.user_id)
+        if (
+            self._settings.dev_fake
+            and user.telegram_id is None
+            and user.user_id not in _dev_unlinked
+        ):
+            user = self._dev_link(user)
+        return user
+
+    def _dev_link(self, user: User) -> User:
+        """Локально «підключає» тестовий Telegram без бота."""
+        handle = "".join(c for c in user.email.split("@")[0].lower() if c.isalnum())
+        user.telegram_id = 9_000_000_000 + user.user_id.int % 1_000_000_000
+        user.telegram_username = f"dev_{handle}"[:32]
+        user.telegram_linked_at = self._clock()
+        return self._users.save(user)
 
     @property
     def telegram_available(self) -> bool:
@@ -173,6 +192,8 @@ class NotificationService:
 
     @property
     def bot_username(self) -> str | None:
+        if self._settings.dev_fake:
+            return self._settings.telegram_bot_username or DEV_BOT_USERNAME
         return self._settings.telegram_bot_username or None
 
     def update_preferences(
@@ -183,16 +204,28 @@ class NotificationService:
         notify_telegram: bool | None = None,
         telegram_contact_hidden: bool | None = None,
         email_contact_hidden: bool | None = None,
+        phone_contact_hidden: bool | None = None,
+        location_contact_hidden: bool | None = None,
     ) -> User:
         user = self._get(actor.user_id)
         if notify_email is not None:
             user.notify_email = notify_email
         if notify_telegram is not None:
             user.notify_telegram = notify_telegram
+        before = (user.telegram_contact_hidden, user.email_contact_hidden)
         if telegram_contact_hidden is not None:
             user.telegram_contact_hidden = telegram_contact_hidden
         if email_contact_hidden is not None:
             user.email_contact_hidden = email_contact_hidden
+        if user.email_contact_hidden and user.public_telegram_handle() is None:
+            user.telegram_contact_hidden, user.email_contact_hidden = before
+            raise ContactRequiredError(
+                "Має лишатися хоча б один контакт: пошта або Telegram"
+            )
+        if phone_contact_hidden is not None:
+            user.phone_contact_hidden = phone_contact_hidden
+        if location_contact_hidden is not None:
+            user.location_contact_hidden = location_contact_hidden
         return self._users.save(user)
 
     @staticmethod
@@ -204,6 +237,10 @@ class NotificationService:
         if not self._settings.telegram_enabled:
             raise TelegramNotConfiguredError("Telegram-бот не налаштовано")
         user = self._get(actor.user_id)
+        if self._settings.dev_fake:
+            _dev_unlinked.discard(user.user_id)
+            self._dev_link(user)
+            return f"https://t.me/{DEV_BOT_USERNAME}", LINK_TOKEN_TTL_SECONDS
         token = secrets.token_urlsafe(24)
         now = self._clock()
         self._links.issue(
@@ -298,4 +335,6 @@ class NotificationService:
         user.telegram_linked_at = None
         user.telegram_contact_hidden = False
         user.email_contact_hidden = False
+        if self._settings.dev_fake:
+            _dev_unlinked.add(user.user_id)
         return self._users.save(user)

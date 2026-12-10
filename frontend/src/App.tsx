@@ -45,6 +45,7 @@ import {
   uploadListingImages,
 } from "./api";
 import { contactHref } from "./contactLinks";
+import { phoneError } from "./phone";
 import { AcademyPhoto, HeroBuilding, HeroScene } from "./HeroArt";
 import { NaukmaLogo } from "./NaukmaLogo";
 import {
@@ -59,7 +60,7 @@ import {
 } from "./SupportPanels";
 import { AdminReviewsPanel, MyRatingCard, SellerRatingBlock } from "./SellerRating";
 import { ChatPage, ContactSellerDialog, MessageIcon, useUnreadCount } from "./Chat";
-import { NotificationsPanel, ContactChannelPicker } from "./Notifications";
+import { NotificationsPanel, TelegramConnect, TelegramContacts, useContactPreview, useNotificationSettings } from "./Notifications";
 import { Pagination, usePaged } from "./Pagination";
 import type {
   BlockedStatus,
@@ -643,7 +644,6 @@ const STATUS_LABELS: Record<string, string> = {
 
 const PHONE_PREFIX = "Тел.: ";
 const LOCATION_PREFIX = "Локація: ";
-const PHONE_PATTERN = /^\+?[0-9][0-9\s()-]{6,19}$/;
 
 // Бекенд зберігає один рядок contact (до 200 символів), тому телефон і локацію
 // пакуємо в нього окремими рядками; старі односкладові контакти читаються як є.
@@ -883,6 +883,7 @@ function ListingForm({ mode, listing, accountEmail, initialContact, categories, 
   const contact = accountEmail;
   const [phone, setPhone] = useState(initialParts.phone);
   const [location, setLocation] = useState(initialParts.location);
+  const contactPreview = useContactPreview(accountEmail, phone, location);
   const [photos, setPhotos] = useState<PhotoItem[]>(() =>
     [...(listing?.images ?? [])]
       .sort((a, b) => a.display_order - b.display_order)
@@ -968,8 +969,9 @@ function ListingForm({ mode, listing, accountEmail, initialContact, categories, 
       setFormError("Додайте щонайменше одне фото");
       return;
     }
-    if (phone.trim() && !PHONE_PATTERN.test(phone.trim())) {
-      setFormError("Перевірте номер телефону: лише цифри, пробіли, дужки й дефіс, можна з «+» на початку");
+    const phoneProblem = phoneError(phone);
+    if (phoneProblem) {
+      setFormError(phoneProblem);
       return;
     }
     const packedContact = packContact({ main: contact, phone, location });
@@ -1083,12 +1085,12 @@ function ListingForm({ mode, listing, accountEmail, initialContact, categories, 
             </section>
 
             <section className="form-block contact-block">
-              <div className="form-block-head"><span className="form-step">03</span><div><h2>Контакт</h2><p className="form-hint">Його побачать лише авторизовані користувачі. Пошту акаунта і підключений Telegram покупці бачать автоматично, тут — додатковий контакт.</p></div></div>
+              <div className="form-block-head"><span className="form-step">03</span><div><h2>Контакт</h2><p className="form-hint">Його побачать лише авторизовані користувачі.</p></div></div>
               <div className="contact-fields">
-                <label><span>Пошта акаунта</span><input className="field-locked" value={contact} disabled readOnly aria-describedby="contact-locked-hint" /></label>
-                <p className="form-hint" id="contact-locked-hint">Підставляється з вашого входу й не змінюється. Telegram додається автоматично, якщо підключений у профілі.</p>
+                <label><span>Контакт в оголошенні</span><input className="field-locked" value={contactPreview} disabled readOnly aria-describedby="contact-locked-hint" /></label>
+                <p className="form-hint" id="contact-locked-hint">Змінити можна в <Link className="hint-link" to="/profile">налаштуваннях профілю</Link>.</p>
                 <div className="contact-extra">
-                  <label><span>Телефон <small>необов’язково</small></span><input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={20} placeholder="+380 50 123 45 67" /></label>
+                  <label><span>Телефон <small>необов’язково</small></span><input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={20} placeholder="+380 50 123 45 67" aria-invalid={Boolean(phoneError(phone))} />{phoneError(phone) && <em className="field-error">{phoneError(phone)}</em>}</label>
                   <label><span>Локація <small>необов’язково</small></span><input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={60} placeholder="Київ, Контрактова площа" /></label>
                 </div>
               </div>
@@ -1771,7 +1773,7 @@ function ListingPage({ user, categoryNames, favorites, busy, onFavorite, onBusy,
               <a className="button button-primary lot-contact-button" href={currentLoginUrl}>Увійти, щоб побачити контакт</a>
             ) : contactState === "loading" ? (
               <div className="lot-contact skeleton-line" aria-busy="true" />
-            ) : contact ? (
+            ) : contact !== null && (contact || sellerEmail || sellerTelegram) ? (
               <div className="lot-contact">
                 <span>Контакт</span>
                 {emailHref && <a className="lot-email" href={emailHref}>{sellerEmail}</a>}
@@ -1780,6 +1782,8 @@ function ListingPage({ user, categoryNames, favorites, busy, onFavorite, onBusy,
                 {contactParts.phone && <a href={`tel:${contactParts.phone.replace(/[^\d+]/g, "")}`}>{contactParts.phone}</a>}
                 {contactParts.location && <em className="lot-location">{contactParts.location}</em>}
               </div>
+            ) : contact !== null ? (
+              <p className="lot-muted">Продавець не показує контакти. Напишіть йому в чаті.</p>
             ) : (
               <p className="lot-muted">Контакт зараз недоступний.</p>
             )}
@@ -1946,8 +1950,7 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
   const parts = useMemo(() => unpackContact(user?.contact ?? ""), [user?.contact]);
   const [name, setName] = useState(user?.display_name ?? "");
   const contact = user?.email ?? "";
-  const [notifyVersion, setNotifyVersion] = useState(0);
-  const bumpNotify = useCallback(() => setNotifyVersion((value) => value + 1), []);
+  const notify = useNotificationSettings(Boolean(user), onError, onNotice);
   const [phone, setPhone] = useState(parts.phone);
   const [location, setLocation] = useState(parts.location);
   const [saving, setSaving] = useState(false);
@@ -1976,8 +1979,9 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
     setFormError(null);
     const trimmedName = name.trim();
     if (!trimmedName) { setFormError("Вкажіть ім’я"); return; }
-    if (phone.trim() && !PHONE_PATTERN.test(phone.trim())) {
-      setFormError("Перевірте номер телефону: лише цифри, пробіли, дужки й дефіс, можна з «+» на початку");
+    const phoneProblem = phoneError(phone);
+    if (phoneProblem) {
+      setFormError(phoneProblem);
       return;
     }
     const packed = packContact({ main: contact, phone, location });
@@ -2052,15 +2056,16 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
           <div className="form-block-head"><div><h2>Контакти</h2><p className="form-hint">Їх бачать лише авторизовані користувачі.</p></div></div>
           <div className="contact-fields">
             <label><span>Пошта акаунта</span><input className="field-locked" value={contact} disabled readOnly /></label>
-            <ContactChannelPicker onError={onError} refreshKey={notifyVersion} />
             <div className="contact-extra">
-              <label><span>Телефон <small>необов’язково</small></span><input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={20} placeholder="+380 50 123 45 67" /></label>
+              <label><span>Телефон <small>необов’язково</small></span><input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={20} placeholder="+380 50 123 45 67" aria-invalid={Boolean(phoneError(phone))} />{phoneError(phone) && <em className="field-error">{phoneError(phone)}</em>}</label>
               <label><span>Локація <small>необов’язково</small></span><input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={60} placeholder="Київ, Контрактова площа" /></label>
             </div>
+            <TelegramContacts state={notify} hasPhone={Boolean(phone.trim())} hasLocation={Boolean(location.trim())} />
+            <TelegramConnect state={notify} />
           </div>
         </section>
 
-        <NotificationsPanel onError={onError} onNotice={onNotice} onChanged={bumpNotify} />
+        <NotificationsPanel state={notify} />
 
         {formError && <p className="form-error" role="alert">{formError}</p>}
         <div className="form-actions sticky-actions">

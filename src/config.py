@@ -169,14 +169,16 @@ class NotificationSettings:
     telegram_webhook_secret: str = ""
     min_interval_seconds: int = 600
     app_url: str = "http://localhost:5173"
+    # Лише локально: обидва канали «підключені», а відправки пишуться в лог.
+    dev_fake: bool = False
 
     @property
     def email_enabled(self) -> bool:
-        return bool(self.smtp_host and self.smtp_from)
+        return self.dev_fake or bool(self.smtp_host and self.smtp_from)
 
     @property
     def telegram_enabled(self) -> bool:
-        return bool(
+        return self.dev_fake or bool(
             self.telegram_bot_token
             and self.telegram_bot_username
             and self.telegram_webhook_secret
@@ -197,7 +199,15 @@ class NotificationSettings:
         starttls = os.getenv("SMTP_STARTTLS", "true").strip().casefold()
         if starttls not in {"1", "true", "yes", "0", "false", "no"}:
             raise ConfigurationError("SMTP_STARTTLS має бути true або false")
+        dev_fake = os.getenv("DEV_FAKE_NOTIFICATIONS", "false").strip().casefold()
+        if dev_fake in {"1", "true", "yes"} and (
+            os.getenv("APP_ENV", "").strip().casefold() != "development"
+        ):
+            raise ConfigurationError(
+                "DEV_FAKE_NOTIFICATIONS дозволено лише з APP_ENV=development"
+            )
         return cls(
+            dev_fake=dev_fake in {"1", "true", "yes"},
             smtp_host=os.getenv("SMTP_HOST", "").strip(),
             smtp_port=_int("SMTP_PORT", 587, 1),
             smtp_user=os.getenv("SMTP_USER", "").strip(),

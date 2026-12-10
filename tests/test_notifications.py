@@ -13,6 +13,9 @@ from fastapi.testclient import TestClient
 from src.api.deps import get_notification_service
 from src.api.main import app
 from src.config import ConfigurationError, NotificationSettings
+from src.domain.contact_format import filter_contact
+from src.domain.notifications import ContactRequiredError
+from src.integrations.dev_channels import DevEmailSender, DevTelegramSender
 from src.domain.exceptions import ListingUnauthorizedError
 from src.domain.listings import SEED_LISTING_ID, SEED_OWNER_ID
 from src.domain.notifications import (
@@ -459,24 +462,47 @@ def test_update_preferences_and_unlink() -> None:
     assert unlinked.telegram_contact_hidden is False
 
 
-def test_email_contact_can_be_hidden_only_while_telegram_is_visible() -> None:
-    """[FR-010] [FR-014] Пошту можна сховати, лише поки покупцям видно Telegram."""
+def test_at_least_email_or_telegram_always_stays_visible() -> None:
+    """[FR-010] [FR-014] Сховати і пошту, і Telegram одночасно не можна."""
     repo, _, user = _pair(telegram_id=5, telegram_username="student")
     service = make_service(repo, _Sent())
     me = current(user)
-    assert user.email_contact_hidden is False
     assert user.public_email() == user.email
 
-    hidden = service.update_preferences(me, email_contact_hidden=True)
-    assert hidden.public_email() is None
+    service.update_preferences(me, email_contact_hidden=True, phone_contact_hidden=True)
+    assert user.public_email() is None and user.public_telegram_handle()
 
-    service.update_preferences(me, telegram_contact_hidden=True)
-    assert user.public_email() == user.email
+    with pytest.raises(ContactRequiredError):
+        service.update_preferences(me, telegram_contact_hidden=True)
+    assert user.telegram_contact_hidden is False and user.email_contact_hidden is True
 
-    service.update_preferences(me, telegram_contact_hidden=False)
-    assert user.public_email() is None
+    service.update_preferences(
+        me, telegram_contact_hidden=True, email_contact_hidden=False
+    )
+    assert user.public_email() == user.email and user.public_telegram_handle() is None
+
     service.unlink_telegram(me)
-    assert user.email_contact_hidden is False and user.public_email() == user.email
+    with pytest.raises(ContactRequiredError):
+        service.update_preferences(me, email_contact_hidden=True)
+    assert user.public_email() == user.email
+
+
+def test_filter_contact_strips_hidden_parts_only() -> None:
+    """[FR-010] [SEC-002] З контакту оголошення зникає лише приховане продавцем."""
+    user = make_user(telegram_id=5, telegram_username="Student")
+    raw = f"{user.email}\nТел.: +380501234567\nЛокація: Київ"
+    assert filter_contact(raw, user) == raw
+    user.email_contact_hidden = True
+    user.phone_contact_hidden = True
+    assert filter_contact(raw, user) == "Локація: Київ"
+    user.telegram_contact_hidden = True
+    assert filter_contact(raw, user) == f"{user.email}\nЛокація: Київ"
+    user.telegram_contact_hidden = False
+    user.location_contact_hidden = True
+    assert filter_contact(raw, user) == ""
+    custom = make_user(telegram_id=6, telegram_username="seller")
+    custom.telegram_contact_hidden = True
+    assert filter_contact("@Seller\nІнший контакт", custom) == "Інший контакт"
 
 
 def test_webhook_secret_comparison() -> None:
@@ -614,10 +640,14 @@ def test_api_get_and_patch_settings(client: TestClient, notifications_api) -> No
     assert patched.json()["email_enabled"] is True
     assert patched.json()["telegram_enabled"] is True
     assert body["email_contact_hidden"] is False
-    hidden_email = client.patch(
+    refused = client.patch(
         "/api/v1/me/notifications", json={"email_contact_hidden": True}
     )
-    assert hidden_email.json()["email_contact_hidden"] is True
+    assert refused.status_code == 409
+    phone = client.patch(
+        "/api/v1/me/notifications", json={"phone_contact_hidden": True}
+    )
+    assert phone.json()["phone_contact_hidden"] is True
 
 
 def test_api_link_via_bot_and_unlink(client: TestClient, notifications_api) -> None:
@@ -722,3 +752,44 @@ def test_email_notifications_are_off_by_default() -> None:
     service.update_preferences(current(recipient), notify_email=True)
     assert service.notify_new_message(current(sender), recipient.user_id, uuid4())
     assert len(sent.emails) == 1
+
+
+# -- локальний режим DEV_FAKE_NOTIFICATIONS -------------------------------------
+
+DEV_FAKE = NotificationSettings(dev_fake=True)
+
+
+def test_dev_fake_links_telegram_without_bot_and_respects_unlink() -> None:
+    """[FR-014] Локально обидва канали «підключені»; відключення не скасовується."""
+    repo, _, user = _pair()
+    service = make_service(repo, _Sent(), DEV_FAKE)
+    me = current(user)
+
+    assert service.email_available and service.telegram_available
+    assert service.bot_username == "dev_fake_bot"
+    linked = service.get_user(me)
+    assert linked.telegram_id is not None
+    assert linked.public_telegram_handle().startswith("@dev_")
+
+    service.unlink_telegram(me)
+    assert service.get_user(me).telegram_id is None
+
+    url, _ = service.start_telegram_link(me)
+    assert url == "https://t.me/dev_fake_bot"
+    assert service.get_user(me).telegram_id is not None
+
+
+def test_dev_fake_requires_development_environment(monkeypatch) -> None:
+    """[SEC-001] Фейкові сповіщення неможливо ввімкнути поза APP_ENV=development."""
+    monkeypatch.setenv("DEV_FAKE_NOTIFICATIONS", "true")
+    monkeypatch.setenv("APP_ENV", "production")
+    with pytest.raises(ConfigurationError):
+        NotificationSettings.from_env()
+    monkeypatch.setenv("APP_ENV", "development")
+    assert NotificationSettings.from_env().dev_fake is True
+
+
+def test_dev_channels_only_log(caplog) -> None:
+    """[FR-022] Заглушки каналів повертають True й нічого не надсилають."""
+    assert DevEmailSender().send("a@ukma.edu.ua", "Тема", "Текст") is True
+    assert DevTelegramSender().send(1, "Привіт", [[("Кнопка", "https://x")]]) is True

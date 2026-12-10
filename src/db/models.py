@@ -95,6 +95,12 @@ class UserRow(Base):
     email_contact_hidden: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )
+    phone_contact_hidden: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
+    location_contact_hidden: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
 
     listings: Mapped[list["ListingRow"]] = relationship(
         "ListingRow", back_populates="owner", lazy="select"

@@ -13,7 +13,7 @@ from src.api.schemas.notifications import (
     TelegramState,
 )
 from src.domain.exceptions import ProfileNotFoundError
-from src.domain.notifications import TelegramNotConfiguredError
+from src.domain.notifications import ContactRequiredError, TelegramNotConfiguredError
 from src.domain.users import CurrentUser, User
 from src.services.notifications import NotificationService
 
@@ -23,6 +23,7 @@ _RESPONSES = {
     401: {"model": ErrorResponse, "description": "Немає валідної сесії"},
     403: {"model": ErrorResponse, "description": "Обліковий запис заблоковано"},
     404: {"model": ErrorResponse, "description": "Профіль не знайдено"},
+    409: {"model": ErrorResponse, "description": "Не можна сховати всі контакти"},
     422: {"model": ApiValidationErrorResponse, "description": "Validation Error"},
 }
 
@@ -41,6 +42,8 @@ def _state(user: User, service: NotificationService) -> NotificationSettingsResp
             contact_hidden=user.telegram_contact_hidden,
         ),
         email_contact_hidden=user.email_contact_hidden,
+        phone_contact_hidden=user.phone_contact_hidden,
+        location_contact_hidden=user.location_contact_hidden,
     )
 
 
@@ -88,9 +91,15 @@ def update_notifications(
             notify_telegram=payload.telegram_enabled,
             telegram_contact_hidden=payload.telegram_contact_hidden,
             email_contact_hidden=payload.email_contact_hidden,
+            phone_contact_hidden=payload.phone_contact_hidden,
+            location_contact_hidden=payload.location_contact_hidden,
         )
     except ProfileNotFoundError as exc:
         raise _not_found(exc) from exc
+    except ContactRequiredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
     return _state(user, service)
 
 

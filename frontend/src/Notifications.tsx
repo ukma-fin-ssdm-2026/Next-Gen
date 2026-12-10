@@ -9,30 +9,35 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Не вдалося виконати запит";
 }
 
-/** Налаштування сповіщень: email, Telegram (через посилання на бота) і видимість Telegram в оголошеннях. */
-export function NotificationsPanel({ onError, onNotice, onChanged }: {
-  onError: (message: string) => void;
-  onNotice: (message: string) => void;
-  /** Викликається після зміни налаштувань або підключення Telegram. */
-  onChanged?: () => void;
-}) {
+export interface NotifyState {
+  settings: NotificationSettings | null;
+  busy: boolean;
+  link: { url: string; until: number } | null;
+  update: (payload: NotificationSettingsUpdate) => Promise<void>;
+  connect: () => Promise<void>;
+  cancelLink: () => void;
+  disconnect: () => Promise<void>;
+}
+
+/** Спільний стан налаштувань: ним користуються блоки «Контакти» (Telegram) і «Сповіщення». */
+export function useNotificationSettings(enabled: boolean, onError: (message: string) => void, onNotice: (message: string) => void): NotifyState {
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState<{ url: string; until: number } | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     getNotificationSettings()
       .then((item) => { if (!cancelled) setSettings(item); })
       .catch((requestError) => { if (!cancelled) onError(errorMessage(requestError)); });
     return () => { cancelled = true; };
-  }, [onError]);
+  }, [enabled, onError]);
 
   const run = useCallback(async (action: () => Promise<NotificationSettings>, success?: string) => {
     setBusy(true);
     try {
       setSettings(await action());
-      onChanged?.();
       if (success) onNotice(success);
     } catch (requestError) {
       onError(errorMessage(requestError));
@@ -41,7 +46,10 @@ export function NotificationsPanel({ onError, onNotice, onChanged }: {
     }
   }, [onError, onNotice]);
 
-  async function connectTelegram() {
+  const update = useCallback((payload: NotificationSettingsUpdate) => run(() => updateNotificationSettings(payload)), [run]);
+  const disconnect = useCallback(() => run(unlinkTelegram, "Telegram відключено"), [run]);
+  const cancelLink = useCallback(() => setLink(null), []);
+  const connect = useCallback(async () => {
     setBusy(true);
     try {
       const created = await startTelegramLink();
@@ -51,7 +59,7 @@ export function NotificationsPanel({ onError, onNotice, onChanged }: {
     } finally {
       setBusy(false);
     }
-  }
+  }, [onError]);
 
   // Поки чекаємо Start у боті, раз на кілька секунд питаємо сервер, чи вже прив'язано.
   const waiting = link !== null && !settings?.telegram.linked;
@@ -64,18 +72,21 @@ export function NotificationsPanel({ onError, onNotice, onChanged }: {
           if (!item.telegram.linked) return;
           setSettings(item);
           setLink(null);
-          onChanged?.();
           onNotice("Telegram підключено");
         })
         .catch(() => undefined);
     }, POLL_MS);
     return () => window.clearInterval(timer);
-  }, [link, waiting, onNotice, onChanged]);
+  }, [link, waiting, onNotice]);
 
+  return { settings, busy, link, update, connect, cancelLink, disconnect };
+}
+
+/** Сповіщення про нові повідомлення: лише галочки email і Telegram. */
+export function NotificationsPanel({ state }: { state: NotifyState }) {
+  const { settings, busy, update } = state;
   if (!settings) return null;
   const { telegram } = settings;
-  const update = (payload: NotificationSettingsUpdate) => run(() => updateNotificationSettings(payload));
-
   return (
     <section className="form-block notify-block" aria-labelledby="notify-title">
       <div className="form-block-head">
@@ -93,101 +104,120 @@ export function NotificationsPanel({ onError, onNotice, onChanged }: {
         </span>
       </label>
 
-      <div className="notify-telegram">
-        {!telegram.available ? (
-          <p className="form-hint">Telegram-сповіщення на сервері ще не налаштовані.</p>
-        ) : telegram.linked ? (
-          <>
-            <label className="notify-row">
-              <input type="checkbox" checked={settings.telegram_enabled} disabled={busy} onChange={(event) => void update({ telegram_enabled: event.target.checked })} />
-              <span>
-                <strong>Telegram{telegram.username ? ` · @${telegram.username}` : ""}</strong>
-                <small>Сповіщення приходитимуть у чат із ботом</small>
-              </span>
-            </label>
-            {!telegram.username && (
-              <p className="form-hint">У вашому Telegram немає username, тому в оголошеннях його не буде видно. Сповіщення працюватимуть.</p>
-            )}
-            <button className="button button-text" type="button" disabled={busy} onClick={() => void run(unlinkTelegram, "Telegram відключено")}>Відключити Telegram</button>
-          </>
-        ) : (
-          <div className="notify-connect">
-            <p className="form-hint">Підключіть Telegram: відкриється наш бот, натисніть там <strong>Start</strong>. Тоді сповіщення приходитимуть у Telegram, а ваш @username автоматично показуватиметься в контактах оголошень.</p>
-            {link ? (
-              <>
-                <a className="button button-primary" href={link.url} target="_blank" rel="noreferrer">Відкрити бота в Telegram</a>
-                <p className="form-hint">Після Start повертайтеся сюди: сторінка сама побачить підключення. Посилання діє 10 хвилин.</p>
-                <button className="button button-text" type="button" onClick={() => setLink(null)}>Скасувати</button>
-              </>
-            ) : (
-              <button className="button button-primary" type="button" disabled={busy} onClick={() => void connectTelegram()}>Підключити Telegram</button>
-            )}
-          </div>
-        )}
-      </div>
-      <p className="notify-saved">Налаштування сповіщень зберігаються одразу, окремо від кнопки «Зберегти профіль».</p>
+      <label className="notify-row">
+        <input type="checkbox" checked={telegram.linked && settings.telegram_enabled} disabled={busy || !telegram.linked} onChange={(event) => void update({ telegram_enabled: event.target.checked })} />
+        <span>
+          <strong>Telegram{telegram.linked && telegram.username ? ` · @${telegram.username}` : ""}</strong>
+          <small>{!telegram.available ? "Telegram-сповіщення на сервері ще не налаштовані" : telegram.linked ? "Сповіщення приходитимуть у чат із ботом" : "Спершу підключіть Telegram у блоці «Контакти»"}</small>
+        </span>
+      </label>
     </section>
   );
 }
 
-type ContactChoice = "email" | "telegram" | "both";
+type ContactKey = "email" | "telegram" | "phone" | "location";
 
-const CONTACT_CHOICES: { value: ContactChoice; label: string; needsTelegram: boolean }[] = [
-  { value: "email", label: "Пошта", needsTelegram: false },
-  { value: "telegram", label: "Telegram", needsTelegram: true },
-  { value: "both", label: "Telegram і пошта", needsTelegram: true },
+const CONTACT_OPTIONS: { key: ContactKey; label: string }[] = [
+  { key: "email", label: "Пошта" },
+  { key: "telegram", label: "Telegram" },
+  { key: "phone", label: "Телефон" },
+  { key: "location", label: "Локація" },
 ];
 
-function choiceFor(settings: NotificationSettings): ContactChoice {
-  const telegramShown = settings.telegram.linked && Boolean(settings.telegram.username) && !settings.telegram.contact_hidden;
-  if (!telegramShown) return "email";
-  return settings.email_contact_hidden ? "telegram" : "both";
+/** Які контакти зараз бачать покупці: прапорець «приховано» інвертується в «показано». */
+function shownContacts(settings: NotificationSettings, hasPhone: boolean, hasLocation: boolean): Record<ContactKey, boolean> {
+  const { telegram } = settings;
+  return {
+    email: !settings.email_contact_hidden,
+    telegram: telegram.linked && Boolean(telegram.username) && !telegram.contact_hidden,
+    phone: hasPhone && !settings.phone_contact_hidden,
+    location: hasLocation && !settings.location_contact_hidden,
+  };
 }
 
-/** Вибір, що бачать покупці в контактах: пошту, Telegram або обидва. Зберігається одразу. */
-export function ContactChannelPicker({ onError, refreshKey = 0 }: { onError: (message: string) => void; refreshKey?: number }) {
-  const [settings, setSettings] = useState<NotificationSettings | null>(null);
-  const [busy, setBusy] = useState(false);
+/** Вибір контактів, які бачать покупці: пошта, Telegram, телефон, локація (можна кілька). Зберігається одразу. */
+export function TelegramContacts({ state, hasPhone, hasLocation }: { state: NotifyState; hasPhone: boolean; hasLocation: boolean }) {
+  const { settings, busy, update, disconnect } = state;
+  if (!settings) return null;
+  const { telegram } = settings;
+  const usable = telegram.linked && Boolean(telegram.username);
+  const shown = shownContacts(settings, hasPhone, hasLocation);
+  const hiddenFlag: Record<ContactKey, keyof NotificationSettingsUpdate> = {
+    email: "email_contact_hidden",
+    telegram: "telegram_contact_hidden",
+    phone: "phone_contact_hidden",
+    location: "location_contact_hidden",
+  };
+  // Пошта або Telegram мають лишатися завжди: останній з двох не вимикається.
+  const lastOfTwo = (key: ContactKey) =>
+    (key === "email" && shown.email && !shown.telegram) || (key === "telegram" && shown.telegram && !shown.email);
+  const unavailable = (key: ContactKey) =>
+    (key === "telegram" && !usable) || (key === "phone" && !hasPhone) || (key === "location" && !hasLocation) || lastOfTwo(key);
+  const hints: string[] = [];
+  if (telegram.available && !telegram.linked) hints.push("Telegram недоступний: підключіть його нижче.");
+  else if (telegram.linked && !usable) hints.push("У вашому Telegram немає username, тому в оголошеннях його не буде видно.");
+  if (usable) hints.push("Пошта або Telegram мають лишатися завжди.");
+  if (!hasPhone) hints.push("Щоб показувати телефон, вкажіть його вище.");
+  if (!hasLocation) hints.push("Щоб показувати локацію, вкажіть її вище.");
 
+  return (
+    <fieldset className="notify-block contact-choice">
+      <legend>Що бачать покупці</legend>
+      <div className="contact-choice-options">
+        {CONTACT_OPTIONS.map((option) => (
+          <label key={option.key} className="contact-choice-option">
+            <input type="checkbox" checked={shown[option.key]} disabled={busy || unavailable(option.key)} onChange={(event) => void update({ [hiddenFlag[option.key]]: !event.target.checked })} />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+      {hints.length > 0 && <small>{hints.join(" ")}</small>}
+      {telegram.linked && (
+        <button className="button button-text" type="button" disabled={busy} onClick={() => void disconnect()}>Відключити Telegram{usable ? ` · @${telegram.username}` : ""}</button>
+      )}
+    </fieldset>
+  );
+}
+
+/** Що покупці побачать як контакт оголошення — за налаштуваннями профілю. */
+export function useContactPreview(email: string, phone: string, location: string): string {
+  const [settings, setSettings] = useState<NotificationSettings | null>(null);
   useEffect(() => {
     let cancelled = false;
     getNotificationSettings()
       .then((item) => { if (!cancelled) setSettings(item); })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, [refreshKey]);
+  }, []);
+  if (!settings) return email;
+  const shown = shownContacts(settings, Boolean(phone.trim()), Boolean(location.trim()));
+  const parts = [
+    shown.email ? email : "",
+    shown.telegram && settings.telegram.username ? `@${settings.telegram.username}` : "",
+    shown.phone ? phone.trim() : "",
+    shown.location ? location.trim() : "",
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : "Нічого не показується";
+}
 
-  if (!settings || !settings.telegram.available) return null;
-  const { telegram } = settings;
-  const usable = telegram.linked && Boolean(telegram.username);
-
-  async function choose(choice: ContactChoice) {
-    setBusy(true);
-    try {
-      setSettings(await updateNotificationSettings({
-        telegram_contact_hidden: choice === "email",
-        email_contact_hidden: choice === "telegram",
-      }));
-    } catch (requestError) {
-      onError(errorMessage(requestError));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const current = choiceFor(settings);
+/** Кнопка підключення Telegram у кінці блоку «Контакти»; для підключеного Telegram нічого не показує. */
+export function TelegramConnect({ state }: { state: NotifyState }) {
+  const { settings, busy, link, connect, cancelLink } = state;
+  if (!settings || !settings.telegram.available || settings.telegram.linked) return null;
   return (
-    <fieldset className="notify-block contact-choice">
-      <legend>Що бачать покупці</legend>
-      <div className="contact-choice-options">
-        {CONTACT_CHOICES.map((option) => (
-          <label key={option.value} className="contact-choice-option">
-            <input type="radio" name="contact-channel" value={option.value} checked={current === option.value} disabled={busy || (option.needsTelegram && !usable)} onChange={() => void choose(option.value)} />
-            <span>{option.label}</span>
-          </label>
-        ))}
+      <div className="notify-block">
+        <div className="notify-connect">
+          <p className="form-hint">Відкриється наш бот, натисніть там <strong>Start</strong>. Тоді ваш @username можна показувати в оголошеннях, а сповіщення приходитимуть у Telegram.</p>
+          {link ? (
+            <>
+              <a className="button button-primary" href={link.url} target="_blank" rel="noreferrer">Відкрити бота в Telegram</a>
+              <p className="form-hint">Після Start повертайтеся сюди: сторінка сама побачить підключення. Посилання діє 10 хвилин.</p>
+              <button className="button button-text" type="button" onClick={cancelLink}>Скасувати</button>
+            </>
+          ) : (
+            <button className="button button-primary" type="button" disabled={busy} onClick={() => void connect()}>Підключити Telegram</button>
+          )}
+        </div>
       </div>
-      <small>{usable ? `Telegram: @${telegram.username}` : "Щоб показувати Telegram, підключіть його в налаштуваннях профілю нижче."}</small>
-    </fieldset>
   );
 }

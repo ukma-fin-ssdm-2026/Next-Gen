@@ -15,3 +15,7 @@ class InvalidLinkTokenError(NotificationError):
 
 class TelegramAlreadyLinkedError(NotificationError):
     """Цей Telegram-акаунт уже прив'язано до іншого користувача."""
+
+
+class ContactRequiredError(NotificationError):
+    """Не можна сховати і пошту, і Telegram: покупець має бачити хоч один."""

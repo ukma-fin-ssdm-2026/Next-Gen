@@ -18,8 +18,13 @@
 .form-block .notify-block .contact-choice-option { display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; height: 42px; border: 1.5px solid #d3dcf1; border-radius: 999px; background: #f8faff; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
 .form-block .notify-block .contact-choice-option:hover { border-color: #b9c9ec; }
 .form-block .notify-block .contact-choice-option > span { padding: 0; color: var(--ink); font-size: 14px; font-weight: 700; letter-spacing: 0; text-transform: none; white-space: nowrap; }
-.form-block .notify-block .contact-choice-option input[type="radio"] { width: 16px; height: 16px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; accent-color: var(--brand); flex: none; }
+.form-block .notify-block .contact-choice-option input[type="checkbox"] { width: 16px; height: 16px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; accent-color: var(--brand); flex: none; }
 .form-block .notify-block .contact-choice-option:has(input:checked) { border-color: var(--brand); background: #eef3fd; }
 .form-block .notify-block .contact-choice-option:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
 .form-block .notify-block.contact-choice > small { padding-left: 2px; color: var(--muted); font-size: 13px; font-weight: 500; }
 .notify-block .notify-telegram > .button { justify-self: start; padding-left: 0; }
+.form-block .notify-block.contact-choice > .button { justify-self: start; padding-left: 0; }
+.form-hint .hint-link { color: var(--brand); text-decoration: underline; text-decoration-color: rgba(44, 95, 184, 0.4); text-underline-offset: 3px; transition: text-decoration-color 0.15s; }
+.form-hint .hint-link:hover, .form-hint .hint-link:focus-visible { text-decoration-color: currentColor; }
+.form-block label .field-error { color: #b4343f; font-size: 12px; font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.form-block input[aria-invalid="true"] { border-color: #e0868d; }

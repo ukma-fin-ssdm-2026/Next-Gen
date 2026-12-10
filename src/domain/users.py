@@ -42,13 +42,16 @@ class User:
     notify_telegram: bool = True
     telegram_contact_hidden: bool = False
     email_contact_hidden: bool = False
+    phone_contact_hidden: bool = False
+    location_contact_hidden: bool = False
+
+    def email_is_hidden(self) -> bool:
+        """Пошту ховаємо лише поки видно Telegram, тож хоч один контакт є завжди."""
+        return self.email_contact_hidden and self.public_telegram_handle() is not None
 
     def public_email(self) -> str | None:
-        """Пошта для показу покупцям. Прихована лише поки видно Telegram, щоб
-        у покупця завжди лишався хоча б один контакт акаунта."""
-        if self.email_contact_hidden and self.public_telegram_handle() is not None:
-            return None
-        return self.email
+        """Пошта для показу покупцям; None, якщо її приховано (див. вище)."""
+        return None if self.email_is_hidden() else self.email
 
     def public_telegram_handle(self) -> str | None:
         """`@username` для показу покупцям; None, якщо немає або приховано."""

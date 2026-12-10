@@ -2314,6 +2314,8 @@ def test_user_telegram_fields_round_trip_and_are_unique(session) -> None:
             notify_telegram=False,
             telegram_contact_hidden=True,
             email_contact_hidden=True,
+            phone_contact_hidden=True,
+            location_contact_hidden=True,
         )
     )
     session.flush()
@@ -2324,6 +2326,7 @@ def test_user_telegram_fields_round_trip_and_are_unique(session) -> None:
     assert found.notify_email is False and found.notify_telegram is False
     assert found.telegram_contact_hidden is True
     assert found.email_contact_hidden is True
+    assert found.phone_contact_hidden and found.location_contact_hidden
     assert repo.get_by_telegram_id(1) is None
 
     plain = repo.save(make_user())
