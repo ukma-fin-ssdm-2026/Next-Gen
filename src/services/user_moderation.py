@@ -17,7 +17,7 @@ from src.domain.moderation import (
 from src.domain.users import CurrentUser, User, UserRole
 from src.repositories.moderation import ModerationActionRepository
 from src.repositories.users import UserRepository
-from src.services.auth_sessions import InMemoryAuthSessionStore
+from src.services.auth_sessions import AuthSessionStore
 
 
 class UserModerationService:
@@ -27,7 +27,7 @@ class UserModerationService:
         self,
         users: UserRepository,
         actions: ModerationActionRepository,
-        sessions: InMemoryAuthSessionStore,
+        sessions: AuthSessionStore,
     ) -> None:
         self._users = users
         self._actions = actions

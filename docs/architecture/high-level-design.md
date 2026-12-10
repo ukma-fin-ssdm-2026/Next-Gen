@@ -39,7 +39,7 @@
 - **React SPA ↔ FastAPI Server:** 
   - Протокол: `HTTP/HTTPS`.
   - Формат даних: `JSON` по REST (або `multipart/form-data` для завантаження фото).
-  - Безпека: непрозора серверна сесія — випадковий токен у cookie `baraholka_session` (`HttpOnly`, `SameSite=Lax`, `Secure` вмикається змінною `SESSION_COOKIE_SECURE`), зв'язок токена з `User` зберігається на сервері (in-memory, TTL 8 год). Клієнт не передає власний `user_id` як доказ особи.
+  - Безпека: непрозора серверна сесія — випадковий токен у cookie `baraholka_session` (`HttpOnly`, `SameSite=Lax`, `Secure` вмикається змінною `SESSION_COOKIE_SECURE`), зв'язок токена з `User` зберігається на сервері (PostgreSQL, хеш токена, TTL 8 год; без `DATABASE_URL` — in-memory). Клієнт не передає власний `user_id` як доказ особи.
 - **FastAPI Auth Service ↔ Microsoft Entra ID:**
   - Протокол: OpenID Connect / OAuth 2.0 Authorization Code Flow через HTTPS.
   - Секрети: `client_secret` і redirect URI зберігаються в конфігурації середовища, а не у frontend чи Git.
@@ -58,7 +58,7 @@
 - **api** — один контейнер з FastAPI і зібраним React; файлова система лише для читання, `no-new-privileges`, запуск від непривілейованого користувача.
 - **migrate** — одноразовий контейнер, що перед стартом `api` виконує `alembic upgrade head`.
 - **db** — PostgreSQL 16 у внутрішній мережі `internal`, без публікації порту.
-- Томи `postgres_data` і `uploads_data` зберігають дані між перезапусками; серверні сесії зберігаються в пам'яті процесу, тож після перезапуску `api` потрібен повторний вхід. Резервне копіювання: `docs/operations/backup-restore.md`.
+- Томи `postgres_data` і `uploads_data` зберігають дані між перезапусками; серверні сесії зберігаються в PostgreSQL, тож переживають перезапуск `api` і спільні для всіх його воркерів (без `DATABASE_URL` вони in-memory і потребують повторного входу). Резервне копіювання: `docs/operations/backup-restore.md`.
 
 ---
 

@@ -4,8 +4,28 @@ from dataclasses import dataclass
 from secrets import token_urlsafe
 from threading import Lock
 import time
-from typing import Any
+from typing import Any, Protocol
 from uuid import UUID
+
+
+class AuthSessionStore(Protocol):
+    """Сховище серверних сесій: у пам'яті (тести) або в PostgreSQL (воркери)."""
+
+    def create(self, user_id: UUID) -> str: ...
+
+    def resolve(self, token: str) -> UUID | None: ...
+
+    def revoke(self, token: str) -> None: ...
+
+    def revoke_user(self, user_id: UUID) -> int: ...
+
+
+class OidcFlowStore(Protocol):
+    """Сховище стану OIDC-входу між редіректом на Microsoft і поверненням."""
+
+    def save(self, state: str, flow: dict[str, Any]) -> None: ...
+
+    def pop(self, state: str) -> dict[str, Any] | None: ...
 
 
 @dataclass(frozen=True)

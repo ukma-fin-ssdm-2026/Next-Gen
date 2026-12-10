@@ -49,7 +49,7 @@
 
 ### 2.4 Microsoft Entra ID та ідентифікація автора змін (SEC-001, TM-02)
 - **Рішення:** `user_id` завжди призначається на сервері із `CurrentUser` (`require_current_user`). Роутер `/api/v1/auth` реалізує Microsoft Entra ID Authorization Code Flow через MSAL, створює непрозору server-side сесію та повторно читає локального `User` для кожного захищеного запиту (`POST /api/v1/listings`, `PATCH /api/v1/listings/{id}`, `DELETE /api/v1/listings/{id}`, `GET /api/v1/listings/my`, `POST /api/v1/listings/images`, `POST /api/v1/category-suggestions`). Клієнтські заголовки (`X-Actor-Id`) або поля `user_id`/`proposer_id` ніколи не довіряються.
-- **Обґрунтування:** Microsoft-токени та `client_secret` не потрапляють у React/browser. Cookie містить лише випадковий ID сесії з `HttpOnly` та `SameSite=Lax`; у production додається `Secure`.
+- **Обґрунтування:** Microsoft-токени та `client_secret` не потрапляють у React/browser. Cookie містить лише випадковий ID сесії з `HttpOnly` та `SameSite=Lax`; у production додається `Secure`. Серверні сесії, «квитки» блокування й стан OIDC-входу зберігаються в PostgreSQL (таблиці `auth_sessions`, `oidc_flows`; у БД лише sha256-хеш токена), тож їх бачать усі воркери API й вони переживають перезапуск; без `DATABASE_URL` (розробка, тести) використовується пам'ять процесу.
 
 ### 2.5 Семантика часткового оновлення (PATCH замість PUT)
 - **Рішення:** Використання HTTP методу `PATCH` замість `PUT` для модифікації оголошення.
@@ -181,7 +181,7 @@
 | `GET` | `/api/v1/conversations/{conversation_id}/messages` | Історія та polling (`?after=`) повідомлень розмови (`FR-022`, `SEC-003`, `PERF-002`) | 200 OK | 401 Unauthorized, 403 Forbidden, 404 Not Found, 422, 503 Service Unavailable |
 | `POST` | `/api/v1/conversations/{conversation_id}/messages` | Надіслати повідомлення в розмову, опційно з `listing_id` (`FR-022`, `SEC-003`) | 201 Created | 401 Unauthorized, 403 Forbidden, 404 Not Found, 422, 429 Too Many Requests (`Retry-After`), 503 Service Unavailable |
 | `POST` | `/api/v1/conversations/{conversation_id}/read` | Позначити розмову прочитаною (`FR-022`, `SEC-003`) | 204 No Content | 401 Unauthorized, 403 Forbidden, 404 Not Found, 422, 503 Service Unavailable |
-| `POST` | `/api/v1/auth/logout` | Завершити локальну сесію | 204 No Content | — |
+| `POST` | `/api/v1/auth/logout` | Завершити локальну сесію | 204 No Content | 503 Service Unavailable |
 
 ---
 

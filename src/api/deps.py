@@ -55,7 +55,17 @@ from src.repositories.support import (
     InMemoryFeedbackRepository,
 )
 from src.services.activity import ActivityLogService
-from src.services.auth_sessions import InMemoryAuthSessionStore, InMemoryOidcFlowStore
+from src.repositories.postgres_auth_sessions import (
+    NOTICE_KIND,
+    PostgresAuthSessionStore,
+    PostgresOidcFlowStore,
+)
+from src.services.auth_sessions import (
+    AuthSessionStore,
+    InMemoryAuthSessionStore,
+    InMemoryOidcFlowStore,
+    OidcFlowStore,
+)
 from src.services.categories import CategoryService
 from src.services.category_suggestions import CategorySuggestionService
 from src.services.complaints import ComplaintService
@@ -86,7 +96,8 @@ oidc_flow_store = InMemoryOidcFlowStore()
 auth_session_store = InMemoryAuthSessionStore()
 # Короткоживучі «квитки» для показу заблокованому користувачеві причини (FR-013).
 BLOCKED_NOTICE_COOKIE_NAME = "baraholka_blocked_notice"
-blocked_notice_store = InMemoryAuthSessionStore(ttl_seconds=10 * 60)
+BLOCKED_NOTICE_TTL_SECONDS = 10 * 60
+blocked_notice_store = InMemoryAuthSessionStore(ttl_seconds=BLOCKED_NOTICE_TTL_SECONDS)
 
 # In-memory singletons (використовуються якщо немає DATABASE_URL)
 _inmem_category_repository = InMemoryCategoryRepository.with_seed()
@@ -335,7 +346,7 @@ def get_user_moderation_service(
     return UserModerationService(
         get_user_repository(session),
         get_moderation_repository(session),
-        auth_session_store,
+        get_auth_session_store(session),
     )
 
 
@@ -517,15 +528,24 @@ def get_entra_oidc_client(
     return MsalEntraOidcClient(settings)
 
 
-def get_oidc_flow_store() -> InMemoryOidcFlowStore:
+def get_oidc_flow_store(session: DbSession = None) -> OidcFlowStore:
+    """PostgreSQL-стан спільний для воркерів; без БД — пам'ять процесу."""
+    if session is not None:
+        return PostgresOidcFlowStore(session)
     return oidc_flow_store
 
 
-def get_auth_session_store() -> InMemoryAuthSessionStore:
+def get_auth_session_store(session: DbSession = None) -> AuthSessionStore:
+    if session is not None:
+        return PostgresAuthSessionStore(session)
     return auth_session_store
 
 
-def get_blocked_notice_store() -> InMemoryAuthSessionStore:
+def get_blocked_notice_store(session: DbSession = None) -> AuthSessionStore:
+    if session is not None:
+        return PostgresAuthSessionStore(
+            session, ttl_seconds=BLOCKED_NOTICE_TTL_SECONDS, kind=NOTICE_KIND
+        )
     return blocked_notice_store
 
 
@@ -545,7 +565,7 @@ def _resolve_auth_service(request: Request, session: Session | None) -> AuthServ
 def require_current_user(
     request: Request,
     session_token: SessionCookie = None,
-    sessions: InMemoryAuthSessionStore = Depends(get_auth_session_store),
+    sessions: AuthSessionStore = Depends(get_auth_session_store),
     session: DbSession = None,
 ) -> CurrentUser:
     if session_token is None:
@@ -579,7 +599,7 @@ def require_current_user(
 def optional_current_user(
     request: Request,
     session_token: SessionCookie = None,
-    sessions: InMemoryAuthSessionStore = Depends(get_auth_session_store),
+    sessions: AuthSessionStore = Depends(get_auth_session_store),
     session: DbSession = None,
 ) -> CurrentUser | None:
     """Публічний маршрут лишається доступним без чинної сесії."""

@@ -3,7 +3,7 @@ info:
   title: Baraholka NaUKMA API
   description: REST API для маркетплейсу студентських оголошень Києво-Могилянської
     академії (Baraholka NaUKMA). Розроблено за підходом Code-First.
-  version: 1.2.0
+  version: 1.3.0
 paths:
   /api/v1/listings/images:
     post:
@@ -2061,6 +2061,18 @@ paths:
       responses:
         '204':
           description: Successful Response
+        '503':
+          description: База даних тимчасово недоступна (REL-03); повторіть запит пізніше
+          headers:
+            Retry-After:
+              description: Через скільки секунд варто повторити запит
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              example:
+                detail: База даних тимчасово недоступна. Спробуйте за кілька секунд.
   /api/v1/auth/me/avatar:
     put:
       tags:
@@ -5030,7 +5042,7 @@ components:
           title: Version
           description: Поточна версія API
           examples:
-          - 1.2.0
+          - 1.3.0
         timestamp:
           type: string
           format: date-time
