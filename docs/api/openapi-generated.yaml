@@ -3977,6 +3977,263 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/me/notifications:
+    get:
+      tags:
+      - Notifications
+      summary: Налаштування сповіщень
+      operationId: get_notifications_api_v1_me_notifications_get
+      parameters:
+      - name: baraholka_session
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Непрозорий ID серверної сесії
+          title: Baraholka Session
+        description: Непрозорий ID серверної сесії
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationSettingsResponse'
+        '401':
+          description: Немає валідної сесії
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Обліковий запис заблоковано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Профіль не знайдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiValidationErrorResponse'
+        '503':
+          description: База даних тимчасово недоступна (REL-03); повторіть запит пізніше
+          headers:
+            Retry-After:
+              description: Через скільки секунд варто повторити запит
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              example:
+                detail: База даних тимчасово недоступна. Спробуйте за кілька секунд.
+    patch:
+      tags:
+      - Notifications
+      summary: Змінити налаштування сповіщень
+      description: Вмикає або вимикає email і Telegram та приховує Telegram у контактах
+        оголошень. Передані поля змінюються, відсутні лишаються.
+      operationId: update_notifications_api_v1_me_notifications_patch
+      parameters:
+      - name: baraholka_session
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Непрозорий ID серверної сесії
+          title: Baraholka Session
+        description: Непрозорий ID серверної сесії
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationSettingsUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationSettingsResponse'
+        '401':
+          description: Немає валідної сесії
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Обліковий запис заблоковано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Профіль не знайдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiValidationErrorResponse'
+        '409':
+          description: Не можна сховати всі контакти
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: База даних тимчасово недоступна (REL-03); повторіть запит пізніше
+          headers:
+            Retry-After:
+              description: Через скільки секунд варто повторити запит
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              example:
+                detail: База даних тимчасово недоступна. Спробуйте за кілька секунд.
+  /api/v1/me/telegram/link:
+    post:
+      tags:
+      - Notifications
+      summary: Отримати посилання на бота для прив'язки Telegram
+      description: Створює одноразове посилання `t.me/<бот>?start=<токен>`, яке діє
+        10 хвилин. Після натискання Start у боті акаунт прив'язується; новий запит
+        замінює попереднє посилання.
+      operationId: start_telegram_link_api_v1_me_telegram_link_post
+      parameters:
+      - name: baraholka_session
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Непрозорий ID серверної сесії
+          title: Baraholka Session
+        description: Непрозорий ID серверної сесії
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramLinkResponse'
+        '401':
+          description: Немає валідної сесії
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Обліковий запис заблоковано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Профіль не знайдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiValidationErrorResponse'
+        '503':
+          description: Telegram-бот не налаштовано; або база даних тимчасово недоступна
+            (REL-03)
+          headers:
+            Retry-After:
+              description: Через скільки секунд варто повторити запит
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/telegram:
+    delete:
+      tags:
+      - Notifications
+      summary: Відв'язати Telegram
+      operationId: unlink_telegram_api_v1_me_telegram_delete
+      parameters:
+      - name: baraholka_session
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Непрозорий ID серверної сесії
+          title: Baraholka Session
+        description: Непрозорий ID серверної сесії
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationSettingsResponse'
+        '401':
+          description: Немає валідної сесії
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Обліковий запис заблоковано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Профіль не знайдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiValidationErrorResponse'
+        '503':
+          description: База даних тимчасово недоступна (REL-03); повторіть запит пізніше
+          headers:
+            Retry-After:
+              description: Через скільки секунд варто повторити запит
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              example:
+                detail: База даних тимчасово недоступна. Спробуйте за кілька секунд.
   /health:
     get:
       tags:
@@ -5698,6 +5955,88 @@ components:
       - reason
       title: ModerationWithdrawRequest
       description: Тіло запиту містить лише причину; модератор береться із сесії.
+    NotificationSettingsResponse:
+      properties:
+        email_available:
+          type: boolean
+          title: Email Available
+          description: Чи налаштовано SMTP на сервері
+        email:
+          type: string
+          title: Email
+          description: Адреса, на яку надходять листи
+        email_enabled:
+          type: boolean
+          title: Email Enabled
+          description: Чи ввімкнено сповіщення на email
+        telegram_enabled:
+          type: boolean
+          title: Telegram Enabled
+          description: Чи ввімкнено сповіщення в Telegram
+        email_contact_hidden:
+          type: boolean
+          title: Email Contact Hidden
+          description: Чи прихована пошта в контактах (коли видно Telegram)
+        phone_contact_hidden:
+          type: boolean
+          title: Phone Contact Hidden
+          description: Чи прихований телефон у контактах оголошень
+        location_contact_hidden:
+          type: boolean
+          title: Location Contact Hidden
+          description: Чи прихована локація у контактах оголошень
+        telegram:
+          $ref: '#/components/schemas/TelegramState'
+      type: object
+      required:
+      - email_available
+      - email
+      - email_enabled
+      - telegram_enabled
+      - email_contact_hidden
+      - phone_contact_hidden
+      - location_contact_hidden
+      - telegram
+      title: NotificationSettingsResponse
+    NotificationSettingsUpdate:
+      properties:
+        email_enabled:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Email Enabled
+        telegram_enabled:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Telegram Enabled
+        telegram_contact_hidden:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Telegram Contact Hidden
+          description: Лише приховати/показати Telegram; змінити його не можна
+        email_contact_hidden:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Email Contact Hidden
+          description: Приховати пошту акаунта в контактах оголошень
+        phone_contact_hidden:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Phone Contact Hidden
+          description: Приховати телефон у контактах оголошень
+        location_contact_hidden:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Location Contact Hidden
+          description: Приховати локацію в контактах оголошень
+      type: object
+      title: NotificationSettingsUpdate
+      description: 'Часткове оновлення: передані поля змінюються.'
     OwnSellerReviewResponse:
       properties:
         review_id:
@@ -5904,6 +6243,22 @@ components:
           description: Контакт продавця (email або Telegram); лише для активної сесії
           examples:
           - '@student_ukma'
+        email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Email
+          description: Пошта акаунта продавця; показується разом з Telegram
+          examples:
+          - student@ukma.edu.ua
+        telegram:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Telegram
+          description: Telegram продавця (@username), якщо він прив'язаний і не прихований
+          examples:
+          - '@student_ukma'
       type: object
       required:
       - listing_id
@@ -6053,6 +6408,54 @@ components:
       - created
       title: StartConversationResponse
       description: Результат початку або продовження розмови зі сторінки оголошення.
+    TelegramLinkResponse:
+      properties:
+        url:
+          type: string
+          title: Url
+          description: Посилання t.me на бота з одноразовим токеном
+        expires_in_seconds:
+          type: integer
+          title: Expires In Seconds
+          description: Скільки секунд посилання діє
+      type: object
+      required:
+      - url
+      - expires_in_seconds
+      title: TelegramLinkResponse
+      description: Одноразове посилання на бота для прив'язки Telegram.
+    TelegramState:
+      properties:
+        available:
+          type: boolean
+          title: Available
+          description: Чи налаштовано Telegram-бота на сервері
+        bot_username:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Bot Username
+          description: Username бота для віджета входу
+        linked:
+          type: boolean
+          title: Linked
+          description: Чи прив'язано Telegram до акаунта
+        username:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Username
+          description: Telegram username без @
+        contact_hidden:
+          type: boolean
+          title: Contact Hidden
+          description: Чи прихований Telegram у контактах оголошень
+      type: object
+      required:
+      - available
+      - linked
+      - contact_hidden
+      title: TelegramState
     UnreadCountResponse:
       properties:
         unread_count:

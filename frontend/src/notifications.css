@@ -1,0 +1,30 @@
+/* Селектори з .notify-block, щоб перекрити загальні стилі підписів `.form-block label`. */
+.notify-block { display: grid; gap: 14px; }
+.notify-block .notify-row { display: grid; grid-template-columns: 20px 1fr; column-gap: 12px; row-gap: 0; align-items: start; cursor: pointer; }
+.notify-block .notify-row input[type="checkbox"] { grid-row: 1 / span 2; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--brand); }
+.notify-block .notify-row > span { display: block; padding: 0; color: inherit; font-size: inherit; font-weight: inherit; text-transform: none; letter-spacing: 0; }
+.notify-block .notify-row input:disabled ~ span { opacity: 0.6; }
+.notify-block .notify-row > .notify-title { display: block; font-size: 15px; font-weight: 800; color: var(--ink); }
+.notify-block .notify-row > .notify-hint { display: block; margin: 3px 0 0; color: var(--muted); font-size: 13px; font-weight: 500; line-height: 1.4; }
+.notify-block .notify-telegram { display: grid; gap: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.notify-block .notify-connect { display: grid; gap: 10px; }
+.notify-block .notify-connect .button { justify-self: start; }
+.notify-block .notify-saved { margin: 0; color: var(--muted); font-size: 13px; }
+.lot-contact .lot-email::before { content: "Пошта · "; color: var(--muted); font-size: 13px; font-weight: 700; }
+.lot-contact .lot-telegram::before { content: "Telegram · "; color: var(--muted); font-size: 13px; font-weight: 700; }
+.form-block .notify-block.contact-choice { margin: 4px 0 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 8px; }
+.form-block .notify-block.contact-choice legend { padding: 0 0 8px 2px; color: #5f6e97; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.form-block .notify-block .contact-choice-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.form-block .notify-block .contact-choice-option { display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; height: 42px; border: 1.5px solid #d3dcf1; border-radius: 999px; background: #f8faff; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.form-block .notify-block .contact-choice-option:hover { border-color: #b9c9ec; }
+.form-block .notify-block .contact-choice-option > span { padding: 0; color: var(--ink); font-size: 14px; font-weight: 700; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.form-block .notify-block .contact-choice-option input[type="checkbox"] { width: 16px; height: 16px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; accent-color: var(--brand); flex: none; }
+.form-block .notify-block .contact-choice-option:has(input:checked) { border-color: var(--brand); background: #eef3fd; }
+.form-block .notify-block .contact-choice-option:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
+.form-block .notify-block.contact-choice > small { padding-left: 2px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.notify-block .notify-telegram > .button { justify-self: start; padding-left: 0; }
+.form-block .notify-block.contact-choice > .button { justify-self: start; padding-left: 0; }
+.form-hint .hint-link { color: var(--brand); text-decoration: underline; text-decoration-color: rgba(44, 95, 184, 0.4); text-underline-offset: 3px; transition: text-decoration-color 0.15s; }
+.form-hint .hint-link:hover, .form-hint .hint-link:focus-visible { text-decoration-color: currentColor; }
+.form-block label .field-error { color: #b4343f; font-size: 12px; font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.form-block input[aria-invalid="true"] { border-color: #e0868d; }

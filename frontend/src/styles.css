@@ -619,6 +619,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .contact-fields { display: grid; gap: 12px; min-width: 0; }
 .contact-extra { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .contact-block { align-items: stretch; }
+.contact-fields input.field-locked, .contact-fields input.field-locked:disabled { background: #eef0f6; color: #8790ab; border-color: var(--line); cursor: not-allowed; -webkit-text-fill-color: #8790ab; opacity: 1; }
 .lot-contact .lot-location { color: #4a5578; font-size: 14px; font-style: normal; font-weight: 600; }
 .lot-contact .lot-location::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border: 2px solid var(--brand); border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
 @media (max-width: 760px) { .contact-extra { grid-template-columns: minmax(0, 1fr); } }

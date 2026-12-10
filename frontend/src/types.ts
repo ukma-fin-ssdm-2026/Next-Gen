@@ -108,6 +108,44 @@ export interface Category {
 export interface SellerContact {
   listing_id: string;
   contact: string;
+  /** `@username` продавця, якщо Telegram прив'язано й не приховано. */
+  telegram?: string | null;
+  /** Пошта акаунта продавця: показується завжди, а Telegram — додатково. */
+  email?: string | null;
+}
+
+export interface TelegramState {
+  available: boolean;
+  bot_username: string | null;
+  linked: boolean;
+  username: string | null;
+  contact_hidden: boolean;
+}
+
+export interface NotificationSettings {
+  email_available: boolean;
+  email: string;
+  email_enabled: boolean;
+  telegram_enabled: boolean;
+  email_contact_hidden: boolean;
+  phone_contact_hidden: boolean;
+  location_contact_hidden: boolean;
+  telegram: TelegramState;
+}
+
+export interface NotificationSettingsUpdate {
+  email_enabled?: boolean;
+  telegram_enabled?: boolean;
+  telegram_contact_hidden?: boolean;
+  email_contact_hidden?: boolean;
+  phone_contact_hidden?: boolean;
+  location_contact_hidden?: boolean;
+}
+
+/** Одноразове посилання на бота для прив'язки Telegram. */
+export interface TelegramLink {
+  url: string;
+  expires_in_seconds: number;
 }
 
 export interface ListingFilters {

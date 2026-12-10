@@ -23,6 +23,10 @@ class UserRepository(Protocol):
         """Шукає користувача за нормалізованою (casefold) адресою email."""
         ...
 
+    def get_by_telegram_id(self, telegram_id: int) -> User | None:
+        """Шукає користувача, до якого прив'язано цей Telegram-акаунт."""
+        ...
+
     def list_blocked(self) -> list[User]:
         """Повертає заблокованих користувачів від найновішого блокування."""
 
@@ -54,6 +58,12 @@ class InMemoryUserRepository:
         wanted = email.strip().casefold()
         for user in self._users_by_id.values():
             if user.email.casefold() == wanted:
+                return user
+        return None
+
+    def get_by_telegram_id(self, telegram_id: int) -> User | None:
+        for user in self._users_by_id.values():
+            if user.telegram_id == telegram_id:
                 return user
         return None
 

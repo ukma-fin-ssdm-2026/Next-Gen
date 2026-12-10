@@ -45,6 +45,8 @@ import {
   uploadListingImages,
 } from "./api";
 import { contactHref } from "./contactLinks";
+import { packContact, unpackContact } from "./contactFormat";
+import { phoneError } from "./phone";
 import { AcademyPhoto, HeroBuilding, HeroScene } from "./HeroArt";
 import { NaukmaLogo } from "./NaukmaLogo";
 import {
@@ -59,6 +61,7 @@ import {
 } from "./SupportPanels";
 import { AdminReviewsPanel, MyRatingCard, SellerRatingBlock } from "./SellerRating";
 import { ChatPage, ContactSellerDialog, MessageIcon, useUnreadCount } from "./Chat";
+import { NotificationsPanel, TelegramConnect, TelegramContacts, useAccountContacts, useNotificationSettings } from "./Notifications";
 import { Pagination, usePaged } from "./Pagination";
 import type {
   BlockedStatus,
@@ -473,7 +476,7 @@ function AccountMenu({ user, busy, onLogout }: { user: CurrentUser; busy: boolea
             {user.role === "ADMIN" && <small>Адміністратор</small>}
           </div>
           <Link role="menuitem" to="/my">Мої оголошення</Link>
-          <Link role="menuitem" to="/profile">Профіль</Link>
+          <Link role="menuitem" to="/profile">Налаштування профілю</Link>
           <Link role="menuitem" to="/feedback">Написати адміністрації</Link>
           {user.role === "ADMIN" && <Link role="menuitem" to="/admin">Адмін-панель</Link>}
           <button role="menuitem" type="button" disabled={busy} onClick={onLogout}>Вийти</button>
@@ -615,7 +618,7 @@ function Header({ user, authChecked, busy, favoritesCount, onLogout }: {
           {user && <NavLink to="/my">Мої оголошення</NavLink>}
           {user && <NavLink to="/messages">Повідомлення{unreadMessages > 0 ? ` (${unreadMessages})` : ""}</NavLink>}
           {user && <NavLink to="/favorites">Обране{favoritesCount > 0 ? ` (${favoritesCount})` : ""}</NavLink>}
-          {user && <NavLink to="/profile">Профіль</NavLink>}
+          {user && <NavLink to="/profile">Налаштування профілю</NavLink>}
           {user?.role === "ADMIN" && <NavLink to="/admin">Адмін-панель</NavLink>}
         </nav>
         <div className="drawer-foot">
@@ -639,33 +642,6 @@ const STATUS_LABELS: Record<string, string> = {
   WITHDRAWN: "Знято",
   REMOVED_BY_MODERATOR: "Знято модератором",
 };
-
-const PHONE_PREFIX = "Тел.: ";
-const LOCATION_PREFIX = "Локація: ";
-const PHONE_PATTERN = /^\+?[0-9][0-9\s()-]{6,19}$/;
-
-// Бекенд зберігає один рядок contact (до 200 символів), тому телефон і локацію
-// пакуємо в нього окремими рядками; старі односкладові контакти читаються як є.
-function packContact(parts: { main: string; phone: string; location: string }): string {
-  return [
-    parts.main.trim(),
-    parts.phone.trim() ? `${PHONE_PREFIX}${parts.phone.trim()}` : "",
-    parts.location.trim() ? `${LOCATION_PREFIX}${parts.location.trim()}` : "",
-  ].filter(Boolean).join("\n");
-}
-
-function unpackContact(raw: string): { main: string; phone: string; location: string } {
-  const result = { main: "", phone: "", location: "" };
-  const rest: string[] = [];
-  raw.split("\n").forEach((line) => {
-    const value = line.trim();
-    if (value.startsWith(PHONE_PREFIX)) result.phone = value.slice(PHONE_PREFIX.length).trim();
-    else if (value.startsWith(LOCATION_PREFIX)) result.location = value.slice(LOCATION_PREFIX.length).trim();
-    else if (value) rest.push(value);
-  });
-  result.main = rest.join(" ");
-  return result;
-}
 
 type PhotoItem = { id: string; preview: string; url?: string; file?: File; original?: File };
 
@@ -860,9 +836,10 @@ function PhotoCropper({ src, name, queued, aspect = CROP_ASPECT, outputWidth = C
 }
 
 
-function ListingForm({ mode, listing, initialContact, categories, onError, onNotice }: {
+function ListingForm({ mode, listing, accountEmail, initialContact, categories, onError, onNotice }: {
   mode: "create" | "edit";
   listing?: Listing;
+  accountEmail: string;
   initialContact?: string;
   categories: Category[];
   onError: (message: string) => void;
@@ -877,9 +854,11 @@ function ListingForm({ mode, listing, initialContact, categories, onError, onNot
   const [condition, setCondition] = useState<ListingCondition>(listing?.condition ?? "GOOD");
   const [description, setDescription] = useState(listing?.description ?? "");
   const initialParts = useMemo(() => unpackContact(initialContact ?? ""), [initialContact]);
-  const [contact, setContact] = useState(initialParts.main);
+  // Основний контакт — пошта, з якою користувач увійшов; змінити її тут не можна.
+  const contact = accountEmail;
   const [phone, setPhone] = useState(initialParts.phone);
   const [location, setLocation] = useState(initialParts.location);
+  const accountContacts = useAccountContacts(accountEmail);
   const [photos, setPhotos] = useState<PhotoItem[]>(() =>
     [...(listing?.images ?? [])]
       .sort((a, b) => a.display_order - b.display_order)
@@ -965,8 +944,9 @@ function ListingForm({ mode, listing, initialContact, categories, onError, onNot
       setFormError("Додайте щонайменше одне фото");
       return;
     }
-    if (phone.trim() && !PHONE_PATTERN.test(phone.trim())) {
-      setFormError("Перевірте номер телефону: лише цифри, пробіли, дужки й дефіс, можна з «+» на початку");
+    const phoneProblem = phoneError(phone);
+    if (phoneProblem) {
+      setFormError(phoneProblem);
       return;
     }
     const packedContact = packContact({ main: contact, phone, location });
@@ -989,7 +969,8 @@ function ListingForm({ mode, listing, initialContact, categories, onError, onNot
           price: Number(price),
           condition,
           image_urls: imageUrls,
-          ...(initialContact || contact.trim() ? { contact: packedContact } : {}),
+          // Невідомий контакт (оголошення неактивне) не затираємо: шлемо його, лише коли він відомий або змінений.
+          ...(initialContact || phone.trim() || location.trim() ? { contact: packedContact } : {}),
         });
         onNotice("Зміни збережено");
         navigate(`/listings/${listing.id}`);
@@ -1079,12 +1060,16 @@ function ListingForm({ mode, listing, initialContact, categories, onError, onNot
               <label><span>Опис <small>необов’язково</small></span><textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={5} placeholder="Розкажіть про стан, розмір, чому продаєте" /></label>
             </section>
 
-            <section className="form-block contact-block">
+            <section className="form-block">
               <div className="form-block-head"><span className="form-step">03</span><div><h2>Контакт</h2><p className="form-hint">Його побачать лише авторизовані користувачі.</p></div></div>
               <div className="contact-fields">
-                <label><span>Telegram або пошта</span><input value={contact} onChange={(event) => setContact(event.target.value)} minLength={3} maxLength={100} required={!editing || Boolean(initialContact)} placeholder={editing && !initialContact ? "Залиште порожнім, щоб не змінювати" : "@username або name@ukma.edu.ua"} /></label>
                 <div className="contact-extra">
-                  <label><span>Телефон <small>необов’язково</small></span><input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={20} placeholder="+380 50 123 45 67" /></label>
+                  {accountContacts.email && <label><span>Пошта</span><input className="field-locked" value={accountContacts.email} disabled readOnly aria-describedby="contact-locked-hint" /></label>}
+                  {accountContacts.telegram && <label><span>Telegram</span><input className="field-locked" value={accountContacts.telegram} disabled readOnly aria-describedby="contact-locked-hint" /></label>}
+                </div>
+                <p className="form-hint" id="contact-locked-hint">Змінити можна в <Link className="hint-link" to="/profile">налаштуваннях профілю</Link>.</p>
+                <div className="contact-extra">
+                  <label><span>Телефон <small>необов’язково</small></span><input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={20} placeholder="+380 50 123 45 67" aria-invalid={Boolean(phoneError(phone))} />{phoneError(phone) && <em className="field-error">{phoneError(phone)}</em>}</label>
                   <label><span>Локація <small>необов’язково</small></span><input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={60} placeholder="Київ, Контрактова площа" /></label>
                 </div>
               </div>
@@ -1111,7 +1096,7 @@ function CreateListingPage({ user, authChecked, categories, onError, onNotice }:
 }) {
   if (!authChecked) return <PageLoading />;
   if (!user) return <SignInRequired title="Створення оголошення доступне після входу" />;
-  return <ListingForm mode="create" initialContact={user.contact ?? ""} categories={categories} onError={onError} onNotice={onNotice} />;
+  return <ListingForm mode="create" accountEmail={user.email} initialContact={user.contact ?? ""} categories={categories} onError={onError} onNotice={onNotice} />;
 }
 
 function EditListingPage({ user, authChecked, categories, onError, onNotice }: {
@@ -1143,7 +1128,7 @@ function EditListingPage({ user, authChecked, categories, onError, onNotice }: {
   if (listing.user_id !== user.user_id) {
     return <main className="page-main auth-required"><h1>Це не ваше оголошення</h1><p>Редагувати можна лише власні оголошення.</p><Link className="button button-primary" to={`/listings/${listing.id}`}>До оголошення</Link></main>;
   }
-  return <ListingForm mode="edit" listing={listing} initialContact={existingContact} categories={categories} onError={onError} onNotice={onNotice} />;
+  return <ListingForm mode="edit" listing={listing} accountEmail={user.email} initialContact={existingContact} categories={categories} onError={onError} onNotice={onNotice} />;
 }
 
 function MyCardContent({ listing, categoryName }: { listing: Listing; categoryName: string }) {
@@ -1352,7 +1337,9 @@ function HomePage({ categories, categoryNames, user, favorites, busy, onFavorite
         setTotalListings(total);
         const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
         const fresh = items.filter((item) => Date.parse(item.created_at) >= dayAgo).length;
-        if (fresh > 0) setFreshStat({ value: String(fresh), label: freshLabel(fresh) });
+        // The sample is capped, so a full sample of fresh items means "at least this many".
+        const capped = fresh >= STATS_SAMPLE_SIZE && total > items.length;
+        if (fresh > 0) setFreshStat({ value: capped ? `${fresh}+` : String(fresh), label: freshLabel(fresh) });
         else if (items.length) setFreshStat({ value: formatAge(items[0].created_at), label: "останнє оголошення" });
       })
       .catch((requestError) => onError(errorText(requestError)))
@@ -1620,6 +1607,8 @@ function ListingPage({ user, categoryNames, favorites, busy, onFavorite, onBusy,
   const currentLoginUrl = useCurrentLoginUrl();
   const [listing, setListing] = useState<Listing | null>(null);
   const [contact, setContact] = useState<string | null>(null);
+  const [sellerTelegram, setSellerTelegram] = useState<string | null>(null);
+  const [sellerEmail, setSellerEmail] = useState<string | null>(null);
   const [contactState, setContactState] = useState<"idle" | "loading" | "failed">("idle");
   const [loading, setLoading] = useState(true);
   const [confirmingWithdraw, setConfirmingWithdraw] = useState(false);
@@ -1637,11 +1626,13 @@ function ListingPage({ user, categoryNames, favorites, busy, onFavorite, onBusy,
 
   useEffect(() => {
     setContact(null);
+    setSellerTelegram(null);
+    setSellerEmail(null);
     if (!userId) { setContactState("idle"); return; }
     let cancelled = false;
     setContactState("loading");
     getSellerContact(listingId)
-      .then((item) => { if (!cancelled) { setContact(item.contact); setContactState("idle"); } })
+      .then((item) => { if (!cancelled) { setContact(item.contact); setSellerTelegram(item.telegram ?? null); setSellerEmail(item.email ?? null); setContactState("idle"); } })
       .catch(() => { if (!cancelled) setContactState("failed"); });
     return () => { cancelled = true; };
   }, [listingId, userId]);
@@ -1691,6 +1682,11 @@ function ListingPage({ user, categoryNames, favorites, busy, onFavorite, onBusy,
   const sellerAvatar = isOwner ? user?.avatar_url : seller?.avatar_url;
   const contactParts = unpackContact(contact ?? "");
   const href = contactParts.main ? contactHref(contactParts.main) : null;
+  const sameContact = (a: string | null, b: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+  const telegramHref = sellerTelegram ? contactHref(sellerTelegram) : null;
+  const emailHref = sellerEmail ? `mailto:${sellerEmail}` : null;
+  // Пошта акаунта й Telegram показуються завжди; власний контакт з оголошення — лише якщо він інший.
+  const showOwnContact = !!contactParts.main && !sameContact(contactParts.main, sellerEmail) && !sameContact(contactParts.main, sellerTelegram);
   return (
     <main className="page-main listing-detail-page">
       <Link className="back-link" to="/listings">← До оголошень</Link>
@@ -1756,13 +1752,17 @@ function ListingPage({ user, categoryNames, favorites, busy, onFavorite, onBusy,
               <a className="button button-primary lot-contact-button" href={currentLoginUrl}>Увійти, щоб побачити контакт</a>
             ) : contactState === "loading" ? (
               <div className="lot-contact skeleton-line" aria-busy="true" />
-            ) : contact ? (
+            ) : contact !== null && (contact || sellerEmail || sellerTelegram) ? (
               <div className="lot-contact">
                 <span>Контакт</span>
-                {contactParts.main && (href ? <a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">{contactParts.main}</a> : <strong>{contactParts.main}</strong>)}
+                {emailHref && <a className="lot-email" href={emailHref}>{sellerEmail}</a>}
+                {telegramHref && <a className="lot-telegram" href={telegramHref} target="_blank" rel="noreferrer">{sellerTelegram}</a>}
+                {showOwnContact && (href ? <a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">{contactParts.main}</a> : <strong>{contactParts.main}</strong>)}
                 {contactParts.phone && <a href={`tel:${contactParts.phone.replace(/[^\d+]/g, "")}`}>{contactParts.phone}</a>}
                 {contactParts.location && <em className="lot-location">{contactParts.location}</em>}
               </div>
+            ) : contact !== null ? (
+              <p className="lot-muted">Продавець не показує контакти. Напишіть йому в чаті.</p>
             ) : (
               <p className="lot-muted">Контакт зараз недоступний.</p>
             )}
@@ -1928,7 +1928,8 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
 }) {
   const parts = useMemo(() => unpackContact(user?.contact ?? ""), [user?.contact]);
   const [name, setName] = useState(user?.display_name ?? "");
-  const [contact, setContact] = useState(parts.main);
+  const contact = user?.email ?? "";
+  const notify = useNotificationSettings(Boolean(user), onError, onNotice);
   const [phone, setPhone] = useState(parts.phone);
   const [location, setLocation] = useState(parts.location);
   const [saving, setSaving] = useState(false);
@@ -1942,7 +1943,6 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
     if (!user || loadedFor.current === user.user_id) return;
     loadedFor.current = user.user_id;
     setName(user.display_name);
-    setContact(parts.main);
     setPhone(parts.phone);
     setLocation(parts.location);
   }, [user, parts]);
@@ -1958,8 +1958,9 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
     setFormError(null);
     const trimmedName = name.trim();
     if (!trimmedName) { setFormError("Вкажіть ім’я"); return; }
-    if (phone.trim() && !PHONE_PATTERN.test(phone.trim())) {
-      setFormError("Перевірте номер телефону: лише цифри, пробіли, дужки й дефіс, можна з «+» на початку");
+    const phoneProblem = phoneError(phone);
+    if (phoneProblem) {
+      setFormError(phoneProblem);
       return;
     }
     const packed = packContact({ main: contact, phone, location });
@@ -2002,7 +2003,7 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
 
   return (
     <main className="page-main narrow-page">
-      <PageHeading eyebrow="Ваш обліковий запис" title="Профіль" />
+      <PageHeading eyebrow="Ваш обліковий запис" title="Налаштування профілю" />
       <form className="profile-form" onSubmit={(event) => void onSubmit(event)}>
         <section className="form-block profile-top">
           <Avatar name={user.display_name} url={user.avatar_url} className="avatar-xl" />
@@ -2030,16 +2031,20 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
           <label><span>Ім’я</span><input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} required /></label>
         </section>
 
-        <section className="form-block contact-block">
-          <div className="form-block-head"><div><h2>Контакти</h2><p className="form-hint">Автоматично підставляються у нові оголошення; їх побачать лише авторизовані користувачі.</p></div></div>
+        <section className="form-block">
+          <div className="form-block-head"><div><h2>Контакти</h2><p className="form-hint">Їх бачать лише авторизовані користувачі.</p></div></div>
           <div className="contact-fields">
-            <label><span>Telegram або пошта</span><input value={contact} onChange={(event) => setContact(event.target.value)} maxLength={100} placeholder="@username або name@ukma.edu.ua" /></label>
+            <label><span>Пошта акаунта</span><input className="field-locked" value={contact} disabled readOnly /></label>
             <div className="contact-extra">
-              <label><span>Телефон <small>необов’язково</small></span><input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={20} placeholder="+380 50 123 45 67" /></label>
+              <label><span>Телефон <small>необов’язково</small></span><input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={20} placeholder="+380 50 123 45 67" aria-invalid={Boolean(phoneError(phone))} />{phoneError(phone) && <em className="field-error">{phoneError(phone)}</em>}</label>
               <label><span>Локація <small>необов’язково</small></span><input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={60} placeholder="Київ, Контрактова площа" /></label>
             </div>
+            <TelegramContacts state={notify} hasPhone={Boolean(phone.trim())} hasLocation={Boolean(location.trim())} />
+            <TelegramConnect state={notify} />
           </div>
         </section>
+
+        <NotificationsPanel state={notify} />
 
         {formError && <p className="form-error" role="alert">{formError}</p>}
         <div className="form-actions sticky-actions">

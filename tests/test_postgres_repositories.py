@@ -2296,3 +2296,92 @@ def test_postgres_hidden_review_tombstone_and_complete_audit(seller_reviews_post
         ]
         assert audit.moderation_reason == reason
         assert service.set_review(actor, seller.user_id, 5, None)[1]
+
+
+def test_user_telegram_fields_round_trip_and_are_unique(session) -> None:
+    """[FR-014] Telegram-прив'язка й налаштування зберігаються.
+
+    Один Telegram — один акаунт.
+    """
+    repo = PostgresUserRepository(session)
+    linked_at = datetime.now(timezone.utc)
+    saved = repo.save(
+        make_user(
+            telegram_id=9_000_000_001,
+            telegram_username="student",
+            telegram_linked_at=linked_at,
+            notify_email=False,
+            notify_telegram=False,
+            telegram_contact_hidden=True,
+            email_contact_hidden=True,
+            phone_contact_hidden=True,
+            location_contact_hidden=True,
+        )
+    )
+    session.flush()
+
+    found = repo.get_by_telegram_id(9_000_000_001)
+    assert found is not None and found.user_id == saved.user_id
+    assert found.telegram_username == "student"
+    assert found.notify_email is False and found.notify_telegram is False
+    assert found.telegram_contact_hidden is True
+    assert found.email_contact_hidden is True
+    assert found.phone_contact_hidden and found.location_contact_hidden
+    assert repo.get_by_telegram_id(1) is None
+
+    plain = repo.save(make_user())
+    assert plain.notify_email is False and plain.telegram_id is None
+    with pytest.raises(IntegrityError), session.begin_nested():
+        repo.save(make_user(telegram_id=9_000_000_001))
+        session.flush()
+
+
+@requires_postgres
+def test_pg_notification_throttle_is_atomic_per_conversation(pg_session) -> None:
+    """[FR-022] Ліміт сповіщень на PostgreSQL: один дозвіл на розмову за інтервал."""
+    from datetime import timedelta
+
+    from src.repositories.postgres_notification_throttle import (
+        PostgresNotificationThrottle,
+    )
+
+    user = PostgresUserRepository(pg_session).save(make_user())
+    throttle = PostgresNotificationThrottle(pg_session)
+    conversation_id = uuid.uuid4()
+    now = datetime.now(timezone.utc)
+    interval = timedelta(minutes=10)
+
+    assert throttle.try_acquire(user.user_id, conversation_id, now, interval)
+    assert not throttle.try_acquire(
+        user.user_id, conversation_id, now + timedelta(minutes=9), interval
+    )
+    assert throttle.try_acquire(user.user_id, uuid.uuid4(), now, interval)
+    assert throttle.try_acquire(
+        user.user_id, conversation_id, now + timedelta(minutes=10), interval
+    )
+
+
+def test_telegram_link_tokens_are_single_use_and_expire(session) -> None:
+    """[FR-014] Токен прив'язки Telegram діє раз і до терміну; чужі лишаються."""
+    from datetime import timedelta
+
+    from src.repositories.postgres_telegram_links import PostgresTelegramLinkRepository
+
+    users = PostgresUserRepository(session)
+    first, second = users.save(make_user()), users.save(make_user())
+    links = PostgresTelegramLinkRepository(session)
+    now = datetime.now(timezone.utc)
+    soon = now + timedelta(minutes=10)
+
+    links.issue(first.user_id, "hash-a", soon, now)
+    links.issue(second.user_id, "hash-b", soon, now)
+    assert links.consume("hash-a", now) == first.user_id
+    assert links.consume("hash-a", now) is None
+
+    links.issue(second.user_id, "hash-c", soon, now)
+    assert links.consume("hash-b", now) is None
+    assert links.consume("hash-c", soon + timedelta(seconds=1)) is None
+
+    links.issue(first.user_id, "hash-d", soon, now)
+    links.issue(second.user_id, "hash-e", soon + timedelta(minutes=30), soon)
+    assert links.consume("hash-d", now) is None

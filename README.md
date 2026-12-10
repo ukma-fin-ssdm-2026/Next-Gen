@@ -257,6 +257,9 @@ python -m uvicorn src.api.main:app --reload --port 8000
 Локально доступні два тестові акаунти: **адміністратор** (`developer@ukma.edu.ua`) і
 **звичайний користувач** (`user@ukma.edu.ua`). Поки не ввійшли, на місці кнопки «Увійти» - кнопки «Dev: Адміністратор» і «Dev: Звичайний користувач»; для переходу між
 акаунтами спершу вийдіть. Без інтерфейсу те саме робить `/api/v1/auth/login?dev_account=admin|user`.
+У `.env.development` увімкнено `DEV_FAKE_NOTIFICATIONS=true`: локально email і Telegram показуються
+підключеними (Telegram автоматично, тестовий `@dev_…`), а сповіщення пишуться в лог API замість
+відправки. Поза `APP_ENV=development` змінна відхиляється.
 Поза локальним режимом (`APP_ENV=development`) кнопок немає, а параметр ігнорується. Production `.env`
 не зберігається в репозиторії і не повинен містити `DEV_AUTH_ENABLED=true`.
 

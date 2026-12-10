@@ -2,8 +2,9 @@
 
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from src.domain.contact_format import validate_contact_phone
 from src.domain.users import UserRole
 
 
@@ -44,6 +45,11 @@ class ProfileUpdate(BaseModel):
         max_length=300,
         description="Контакти для автопідстановки в оголошення; null або '' очищає",
     )
+
+    @field_validator("contact")
+    @classmethod
+    def check_phone(cls, value: str | None) -> str | None:
+        return validate_contact_phone(value) if value else value
 
 
 class PublicProfileResponse(BaseModel):

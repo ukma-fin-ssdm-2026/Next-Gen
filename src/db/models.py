@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -51,6 +52,7 @@ class UserRow(Base):
             "tenant_id", "entra_object_id", name="uq_users_entra_identity"
         ),
         UniqueConstraint("email", name="uq_users_email"),
+        Index("uq_users_telegram_id", "telegram_id", unique=True),
         Index("ix_users_email", "email"),
         Index("ix_users_entra_identity", "tenant_id", "entra_object_id"),
     )
@@ -79,6 +81,25 @@ class UserRow(Base):
     block_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     blocked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+    telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    telegram_username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    telegram_linked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    notify_email: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    notify_telegram: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    telegram_contact_hidden: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
+    email_contact_hidden: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
+    phone_contact_hidden: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
+    location_contact_hidden: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
     )
 
     listings: Mapped[list["ListingRow"]] = relationship(
@@ -745,4 +766,39 @@ class MessageRow(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
+class NotificationThrottleRow(Base):
+    """Коли останній раз сповіщали одержувача про розмову (ліміт частоти)."""
+
+    __tablename__ = "notification_throttle"
+
+    recipient_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True
+    )
+    last_sent_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+
+class TelegramLinkTokenRow(Base):
+    """Одноразовий токен прив'язки Telegram (зберігається лише хеш)."""
+
+    __tablename__ = "telegram_link_tokens"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
     )
