@@ -22,6 +22,9 @@ class NotificationSettingsResponse(BaseModel):
     telegram_enabled: bool = Field(
         ..., description="Чи ввімкнено сповіщення в Telegram"
     )
+    email_contact_hidden: bool = Field(
+        ..., description="Чи прихована пошта в контактах (коли видно Telegram)"
+    )
     telegram: TelegramState
 
 
@@ -32,6 +35,10 @@ class NotificationSettingsUpdate(BaseModel):
     telegram_enabled: bool | None = None
     telegram_contact_hidden: bool | None = Field(
         None, description="Лише приховати/показати Telegram; змінити його не можна"
+    )
+    email_contact_hidden: bool | None = Field(
+        None,
+        description="Приховати пошту в контактах; діє лише коли видно Telegram",
     )
 
 

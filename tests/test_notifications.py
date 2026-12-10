@@ -459,6 +459,26 @@ def test_update_preferences_and_unlink() -> None:
     assert unlinked.telegram_contact_hidden is False
 
 
+def test_email_contact_can_be_hidden_only_while_telegram_is_visible() -> None:
+    """[FR-010] [FR-014] Пошту можна сховати, лише поки покупцям видно Telegram."""
+    repo, _, user = _pair(telegram_id=5, telegram_username="student")
+    service = make_service(repo, _Sent())
+    me = current(user)
+    assert user.email_contact_hidden is False
+    assert user.public_email() == user.email
+
+    hidden = service.update_preferences(me, email_contact_hidden=True)
+    assert hidden.public_email() is None
+
+    service.update_preferences(me, telegram_contact_hidden=True)
+    assert user.public_email() == user.email
+
+    service.update_preferences(me, telegram_contact_hidden=False)
+    assert user.public_email() is None
+    service.unlink_telegram(me)
+    assert user.email_contact_hidden is False and user.public_email() == user.email
+
+
 def test_webhook_secret_comparison() -> None:
     """[SEC-001] Секрет вебхука порівнюється точно; без секрету сервера — завжди ні."""
     repo = InMemoryUserRepository()
@@ -484,6 +504,9 @@ def test_seller_contact_includes_visible_telegram(contact_service, listing_repos
 
     contact = service.get_contact(uuid4(), SEED_LISTING_ID)
     assert contact.telegram == "@seller_tg"
+    assert contact.email == seller.email
+    seller.email_contact_hidden = True
+    assert service.get_contact(uuid4(), SEED_LISTING_ID).email is None
     seller.telegram_contact_hidden = True
     assert service.get_contact(uuid4(), SEED_LISTING_ID).telegram is None
     with pytest.raises(ListingUnauthorizedError):
@@ -590,6 +613,11 @@ def test_api_get_and_patch_settings(client: TestClient, notifications_api) -> No
     assert patched.status_code == 200
     assert patched.json()["email_enabled"] is True
     assert patched.json()["telegram_enabled"] is True
+    assert body["email_contact_hidden"] is False
+    hidden_email = client.patch(
+        "/api/v1/me/notifications", json={"email_contact_hidden": True}
+    )
+    assert hidden_email.json()["email_contact_hidden"] is True
 
 
 def test_api_link_via_bot_and_unlink(client: TestClient, notifications_api) -> None:

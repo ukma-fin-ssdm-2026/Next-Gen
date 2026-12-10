@@ -110,6 +110,8 @@ export interface SellerContact {
   contact: string;
   /** `@username` продавця, якщо Telegram прив'язано й не приховано. */
   telegram?: string | null;
+  /** Пошта акаунта продавця: показується завжди, а Telegram — додатково. */
+  email?: string | null;
 }
 
 export interface TelegramState {
@@ -125,6 +127,7 @@ export interface NotificationSettings {
   email: string;
   email_enabled: boolean;
   telegram_enabled: boolean;
+  email_contact_hidden: boolean;
   telegram: TelegramState;
 }
 
@@ -132,6 +135,7 @@ export interface NotificationSettingsUpdate {
   email_enabled?: boolean;
   telegram_enabled?: boolean;
   telegram_contact_hidden?: boolean;
+  email_contact_hidden?: boolean;
 }
 
 /** Одноразове посилання на бота для прив'язки Telegram. */

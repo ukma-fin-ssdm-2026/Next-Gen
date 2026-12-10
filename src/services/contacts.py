@@ -19,6 +19,7 @@ class SellerContact:
     listing_id: UUID
     contact: str
     telegram: str | None = None
+    email: str | None = None
 
 
 class SellerContactService:
@@ -37,10 +38,15 @@ class SellerContactService:
         listing = self._listings.get(listing_id)
         if listing is None or not listing.is_public():
             raise ListingNotFoundError("Оголошення не знайдено")
-        telegram = None
+        telegram = email = None
         if self._users is not None:
             seller = self._users.get_by_id(listing.user_id)
-            telegram = seller.public_telegram_handle() if seller else None
+            if seller is not None:
+                telegram = seller.public_telegram_handle()
+                email = seller.public_email()
         return SellerContact(
-            listing_id=listing.id, contact=listing.contact, telegram=telegram
+            listing_id=listing.id,
+            contact=listing.contact,
+            telegram=telegram,
+            email=email,
         )

@@ -182,6 +182,7 @@ class NotificationService:
         notify_email: bool | None = None,
         notify_telegram: bool | None = None,
         telegram_contact_hidden: bool | None = None,
+        email_contact_hidden: bool | None = None,
     ) -> User:
         user = self._get(actor.user_id)
         if notify_email is not None:
@@ -190,6 +191,8 @@ class NotificationService:
             user.notify_telegram = notify_telegram
         if telegram_contact_hidden is not None:
             user.telegram_contact_hidden = telegram_contact_hidden
+        if email_contact_hidden is not None:
+            user.email_contact_hidden = email_contact_hidden
         return self._users.save(user)
 
     @staticmethod
@@ -294,4 +297,5 @@ class NotificationService:
         user.telegram_username = None
         user.telegram_linked_at = None
         user.telegram_contact_hidden = False
+        user.email_contact_hidden = False
         return self._users.save(user)

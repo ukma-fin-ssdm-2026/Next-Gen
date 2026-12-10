@@ -92,6 +92,9 @@ class UserRow(Base):
     telegram_contact_hidden: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )
+    email_contact_hidden: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
 
     listings: Mapped[list["ListingRow"]] = relationship(
         "ListingRow", back_populates="owner", lazy="select"

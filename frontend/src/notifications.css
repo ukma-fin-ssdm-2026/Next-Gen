@@ -10,4 +10,5 @@
 .notify-block .notify-connect { display: grid; gap: 10px; }
 .notify-block .notify-connect .button { justify-self: start; }
 .notify-block .notify-saved { margin: 0; color: var(--muted); font-size: 13px; }
+.lot-contact .lot-email::before { content: "Пошта · "; color: var(--muted); font-size: 13px; font-weight: 700; }
 .lot-contact .lot-telegram::before { content: "Telegram · "; color: var(--muted); font-size: 13px; font-weight: 700; }

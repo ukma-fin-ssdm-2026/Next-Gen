@@ -101,6 +101,15 @@ export function NotificationsPanel({ onError, onNotice }: {
                 <small>Сповіщення приходитимуть у чат із ботом</small>
               </span>
             </label>
+            {telegram.username && !telegram.contact_hidden && (
+              <label className="notify-row">
+                <input type="checkbox" checked={settings.email_contact_hidden} disabled={busy} onChange={(event) => void update({ email_contact_hidden: event.target.checked })} />
+                <span>
+                  <strong>Приховати пошту в оголошеннях</strong>
+                  <small>Покупці бачитимуть лише ваш Telegram. Якщо приховати й Telegram, пошту буде показано знову.</small>
+                </span>
+              </label>
+            )}
             {telegram.username ? (
               <label className="notify-row">
                 <input type="checkbox" checked={telegram.contact_hidden} disabled={busy} onChange={(event) => void update({ telegram_contact_hidden: event.target.checked })} />

@@ -40,6 +40,7 @@ def _state(user: User, service: NotificationService) -> NotificationSettingsResp
             username=user.telegram_username,
             contact_hidden=user.telegram_contact_hidden,
         ),
+        email_contact_hidden=user.email_contact_hidden,
     )
 
 
@@ -86,6 +87,7 @@ def update_notifications(
             notify_email=payload.email_enabled,
             notify_telegram=payload.telegram_enabled,
             telegram_contact_hidden=payload.telegram_contact_hidden,
+            email_contact_hidden=payload.email_contact_hidden,
         )
     except ProfileNotFoundError as exc:
         raise _not_found(exc) from exc

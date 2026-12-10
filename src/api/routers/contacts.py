@@ -52,4 +52,5 @@ def get_seller_contact(
         listing_id=contact.listing_id,
         contact=contact.contact,
         telegram=contact.telegram,
+        email=contact.email,
     )

@@ -80,6 +80,7 @@ def user_row_to_domain(row: UserRow) -> User:
         notify_email=row.notify_email,
         notify_telegram=row.notify_telegram,
         telegram_contact_hidden=row.telegram_contact_hidden,
+        email_contact_hidden=row.email_contact_hidden,
     )
 
 
@@ -106,6 +107,7 @@ def user_domain_to_row(user: User, existing: UserRow | None = None) -> UserRow:
         notify_email=user.notify_email,
         notify_telegram=user.notify_telegram,
         telegram_contact_hidden=user.telegram_contact_hidden,
+        email_contact_hidden=user.email_contact_hidden,
     )
 
 
