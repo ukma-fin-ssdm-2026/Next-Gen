@@ -77,6 +77,7 @@
 ### 2.8 Контакт продавця (FR-010, SEC-002)
 - **Рішення:** Контакт продавця віддається лише окремим ресурсом `GET /api/v1/listings/{listing_id}/contact` і лише для `CurrentUser` із серверної сесії (`require_current_user`). Публічні схеми каталогу, деталей і обраного (`ListingPublicResponse`) поля `contact` не мають. Відповідь має `Cache-Control: no-store`.
 - **Обґрунтування:** Окремий endpoint робить кожне розкриття контакту явною дією автентифікованого користувача і не змішує його з публічними відповідями (SEC-002, TM-05). Без сесії — 401, заблокований користувач — 403, неіснуюче або зняте оголошення — 404.
+- **Склад відповіді:** `contact` (контакт з оголошення; частини `Тел.: …` і `Локація: …` прибираються, якщо продавець їх приховав), необов'язкові `email` (пошта акаунта продавця) і `telegram` (`@username`, якщо підключений). `email` і `telegram` відсутні, коли продавець їх приховав; пошту ховати можна лише поки видно Telegram, тож покупець завжди має хоча б один із двох. Власник оголошення отримує свій `contact` без фільтрації, щоб редагування не стирало приховані частини.
 
 ### 2.9 Адміністративна модерація (FR-011)
 - **Рішення:** Окремий маршрут `POST /api/v1/admin/listings/{listing_id}/withdraw` з тілом `{"reason": "..."}`; власницький `DELETE /api/v1/listings/{id}` не змінюється. Роль `ADMIN` перевіряється лише з `CurrentUser`, який `require_current_user` щоразу перечитує з локального запису користувача. Причина обов'язкова: 5–500 символів, інакше 422. Успіх — 201 із записом `ModerationAction`.
@@ -123,6 +124,12 @@
 
 Для POST і PATCH оголошення сервер обрізає крайні пробільні символи перед перевіркою довжини назви (3–100) та контакту (3–200). Закоротке значення повертає 422.
 
+### 2.13 Сповіщення про нові повідомлення та контакти (FR-010, FR-014, FR-022)
+- **Рішення:** Налаштування віддаються ресурсом `GET/PATCH /api/v1/me/notifications`: канали сповіщень (`email_enabled`, `telegram_enabled`) і що бачать покупці (`email_contact_hidden`, `phone_contact_hidden`, `location_contact_hidden`, `telegram.contact_hidden`). Telegram підключається без віджета: `POST /api/v1/me/telegram/link` повертає одноразове посилання `t.me/<бот>?start=<токен>` (токен діє 10 хв і зберігається як sha256-хеш); користувач натискає Start, Telegram викликає `POST /api/v1/telegram/webhook`, а `DELETE /api/v1/me/telegram` відключає акаунт.
+- **Безпека вебхука:** маршрут прихований зі Swagger і приймає лише запити із заголовком `X-Telegram-Bot-Api-Secret-Token`, що збігається з `TELEGRAM_WEBHOOK_SECRET` (інакше `403`). Обробляються лише приватні чати й `/start <токен>`.
+- **Інваріант контактів:** `PATCH`, що сховав би і пошту, і Telegram, повертає `409 Conflict`. Телефон у контакті перевіряється (`422` для хибного номера).
+- **Сповіщення:** текст повідомлення чату в сповіщення не потрапляє, лише ім'я відправника й посилання. Не частіше одного разу на отримувача й розмову за `NOTIFY_MIN_INTERVAL_SECONDS`.
+
 ## 3. Кінцеві точки (Endpoints)
 
 | Метод | URL | Опис | Успішний статус | Статуси помилок |
@@ -138,6 +145,10 @@
 | `POST` | `/api/v1/favorites/{listing_id}` | Додати активне оголошення в обране (без дублікатів) | 201 Created | 401 Unauthorized, 403 Forbidden, 404 Not Found, 422, 503 Service Unavailable |
 | `DELETE` | `/api/v1/favorites/{listing_id}` | Прибрати оголошення з власного обраного | 204 No Content | 401 Unauthorized, 403 Forbidden, 404 Not Found, 422, 503 Service Unavailable |
 | `GET` | `/api/v1/listings/{listing_id}/contact` | Отримати контакт продавця активного оголошення (лише з серверною сесією, `FR-010`) | 200 OK | 401 Unauthorized, 403 Forbidden, 404 Not Found, 422, 503 Service Unavailable |
+| `GET` | `/api/v1/me/notifications` | Налаштування сповіщень і видимості контактів (`FR-014`, `FR-022`) | 200 OK | 401 Unauthorized, 403 Forbidden, 404 Not Found, 422, 503 Service Unavailable |
+| `PATCH` | `/api/v1/me/notifications` | Змінити канали сповіщень і те, що бачать покупці; не можна сховати і пошту, і Telegram | 200 OK | 401 Unauthorized, 403 Forbidden, 404 Not Found, 409 Conflict, 422, 503 Service Unavailable |
+| `POST` | `/api/v1/me/telegram/link` | Отримати одноразове посилання на бота для підключення Telegram (діє 10 хв) | 201 Created | 401 Unauthorized, 403 Forbidden, 404 Not Found, 422, 503 Service Unavailable |
+| `DELETE` | `/api/v1/me/telegram` | Відключити Telegram | 200 OK | 401 Unauthorized, 403 Forbidden, 404 Not Found, 422, 503 Service Unavailable |
 | `POST` | `/api/v1/admin/users/{user_id}/block` | Заблокувати користувача з причиною 5–500 символів; сесії відкликаються, дія записується в журнал (Адміністратор, `FR-013`) | 201 Created | 401 Unauthorized, 403 Forbidden, 404 Not Found, 409 Conflict (себе, адміністратор, вже заблоковано), 422, 503 Service Unavailable |
 | `POST` | `/api/v1/admin/users/{user_id}/unblock` | Розблокувати користувача з причиною (Адміністратор, `FR-013`) | 201 Created | 401 Unauthorized, 403 Forbidden, 404 Not Found, 409 Conflict (не заблоковано), 422, 503 Service Unavailable |
 | `POST` | `/api/v1/admin/users/block-by-email` | Заблокувати користувача за адресою `@ukma.edu.ua` (тіло `{email, reason}`; адреса не потрапляє в URL; лише для тих, хто вже входив; ті самі правила, що й для блокування за ID, `FR-013`) | 201 Created | 401 Unauthorized, 403 Forbidden, 404 Not Found (адреси немає в системі), 409 Conflict, 422, 503 Service Unavailable |

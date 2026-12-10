@@ -46,7 +46,8 @@ class SellerContactService:
             if seller is not None:
                 telegram = seller.public_telegram_handle()
                 email = seller.public_email()
-                contact = filter_contact(contact, seller)
+                if viewer_id != listing.user_id:
+                    contact = filter_contact(contact, seller)
         return SellerContact(
             listing_id=listing.id,
             contact=contact,

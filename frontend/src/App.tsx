@@ -969,7 +969,8 @@ function ListingForm({ mode, listing, accountEmail, initialContact, categories, 
           price: Number(price),
           condition,
           image_urls: imageUrls,
-          contact: packedContact,
+          // Невідомий контакт (оголошення неактивне) не затираємо: шлемо його, лише коли він відомий або змінений.
+          ...(initialContact || phone.trim() || location.trim() ? { contact: packedContact } : {}),
         });
         onNotice("Зміни збережено");
         navigate(`/listings/${listing.id}`);

@@ -793,3 +793,20 @@ def test_dev_channels_only_log(caplog) -> None:
     """[FR-022] Заглушки каналів повертають True й нічого не надсилають."""
     assert DevEmailSender().send("a@ukma.edu.ua", "Тема", "Текст") is True
     assert DevTelegramSender().send(1, "Привіт", [[("Кнопка", "https://x")]]) is True
+
+
+def test_owner_gets_unfiltered_contact_for_editing(listing_repository) -> None:
+    """[FR-010] Власник бачить контакт повністю, редагування не стирає приховане."""
+    users = InMemoryUserRepository()
+    seller = make_user(phone_contact_hidden=True, location_contact_hidden=True)
+    seller.user_id = SEED_OWNER_ID
+    users.save(seller)
+    listing = listing_repository.get(SEED_LISTING_ID)
+    listing.contact = f"{seller.email}\nТел.: +380501234567\nЛокація: Київ"
+    service = SellerContactService(listing_repository, users)
+
+    public = service.get_contact(uuid4(), SEED_LISTING_ID)
+    assert "Тел." not in public.contact and "Локація" not in public.contact
+    owner = service.get_contact(SEED_OWNER_ID, SEED_LISTING_ID)
+    assert "Тел.: +380501234567" in owner.contact
+    assert "Локація: Київ" in owner.contact

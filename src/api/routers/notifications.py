@@ -23,7 +23,6 @@ _RESPONSES = {
     401: {"model": ErrorResponse, "description": "Немає валідної сесії"},
     403: {"model": ErrorResponse, "description": "Обліковий запис заблоковано"},
     404: {"model": ErrorResponse, "description": "Профіль не знайдено"},
-    409: {"model": ErrorResponse, "description": "Не можна сховати всі контакти"},
     422: {"model": ApiValidationErrorResponse, "description": "Validation Error"},
 }
 
@@ -77,7 +76,10 @@ def get_notifications(
         "Вмикає або вимикає email і Telegram та приховує Telegram у контактах "
         "оголошень. Передані поля змінюються, відсутні лишаються."
     ),
-    responses=_RESPONSES,
+    responses={
+        **_RESPONSES,
+        409: {"model": ErrorResponse, "description": "Не можна сховати всі контакти"},
+    },
 )
 def update_notifications(
     payload: NotificationSettingsUpdate,

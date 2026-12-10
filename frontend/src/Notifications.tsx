@@ -98,18 +98,14 @@ export function NotificationsPanel({ state }: { state: NotifyState }) {
 
       <label className="notify-row">
         <input type="checkbox" checked={settings.email_enabled} disabled={busy || !settings.email_available} onChange={(event) => void update({ email_enabled: event.target.checked })} />
-        <span>
-          <strong>Email</strong>
-          <small>{settings.email_available ? `Листи на ${settings.email}` : "Work in progress"}</small>
-        </span>
+        <span className="notify-title">Email</span>
+        <span className="notify-hint">{settings.email_available ? `Листи на ${settings.email}` : "Work in progress"}</span>
       </label>
 
       <label className="notify-row">
         <input type="checkbox" checked={telegram.linked && settings.telegram_enabled} disabled={busy || !telegram.linked} onChange={(event) => void update({ telegram_enabled: event.target.checked })} />
-        <span>
-          <strong>Telegram{telegram.linked && telegram.username ? ` · @${telegram.username}` : ""}</strong>
-          <small>{!telegram.available ? "Telegram-сповіщення на сервері ще не налаштовані" : telegram.linked ? "Сповіщення приходитимуть у чат із ботом" : "Спершу підключіть Telegram у блоці «Контакти»"}</small>
-        </span>
+        <span className="notify-title">Telegram{telegram.linked && telegram.username ? ` · @${telegram.username}` : ""}</span>
+        <span className="notify-hint">{!telegram.available ? "Telegram-сповіщення на сервері ще не налаштовані" : telegram.linked ? "Сповіщення приходитимуть у чат із ботом" : "Спершу підключіть Telegram у блоці «Контакти»"}</span>
       </label>
     </section>
   );

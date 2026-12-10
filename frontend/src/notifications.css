@@ -1,11 +1,11 @@
 /* Селектори з .notify-block, щоб перекрити загальні стилі підписів `.form-block label`. */
 .notify-block { display: grid; gap: 14px; }
-.notify-block .notify-row { display: grid; grid-template-columns: 20px 1fr; gap: 12px; align-items: start; cursor: pointer; }
-.notify-block .notify-row input[type="checkbox"] { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--brand); }
+.notify-block .notify-row { display: grid; grid-template-columns: 20px 1fr; column-gap: 12px; row-gap: 0; align-items: start; cursor: pointer; }
+.notify-block .notify-row input[type="checkbox"] { grid-row: 1 / span 2; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--brand); }
 .notify-block .notify-row > span { display: block; padding: 0; color: inherit; font-size: inherit; font-weight: inherit; text-transform: none; letter-spacing: 0; }
-.notify-block .notify-row input:disabled + span { opacity: 0.6; }
-.notify-block .notify-row strong { display: block; font-size: 15px; font-weight: 800; }
-.notify-block .notify-row small { display: block; margin: 3px 0 0; padding: 0; letter-spacing: 0; text-transform: none; color: var(--muted); font-size: 13px; font-weight: 500; line-height: 1.4; }
+.notify-block .notify-row input:disabled ~ span { opacity: 0.6; }
+.notify-block .notify-row > .notify-title { display: block; font-size: 15px; font-weight: 800; color: var(--ink); }
+.notify-block .notify-row > .notify-hint { display: block; margin: 3px 0 0; color: var(--muted); font-size: 13px; font-weight: 500; line-height: 1.4; }
 .notify-block .notify-telegram { display: grid; gap: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 .notify-block .notify-connect { display: grid; gap: 10px; }
 .notify-block .notify-connect .button { justify-self: start; }
