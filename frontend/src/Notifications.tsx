@@ -183,11 +183,11 @@ export function ContactChannelPicker({ onError, refreshKey = 0 }: { onError: (me
         {CONTACT_CHOICES.map((option) => (
           <label key={option.value} className="contact-choice-option">
             <input type="radio" name="contact-channel" value={option.value} checked={current === option.value} disabled={busy || (option.needsTelegram && !usable)} onChange={() => void choose(option.value)} />
-            <span>{option.value === "email" || !usable ? option.label : option.label.replace("Telegram", `Telegram ${"@" + telegram.username}`)}</span>
+            <span>{option.label}</span>
           </label>
         ))}
       </div>
-      {!usable && <small>Щоб показувати Telegram, підключіть його в налаштуваннях профілю нижче.</small>}
+      <small>{usable ? `Telegram: @${telegram.username}` : "Щоб показувати Telegram, підключіть його в налаштуваннях профілю нижче."}</small>
     </fieldset>
   );
 }
