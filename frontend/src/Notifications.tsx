@@ -10,9 +10,11 @@ function errorMessage(error: unknown): string {
 }
 
 /** Налаштування сповіщень: email, Telegram (через посилання на бота) і видимість Telegram в оголошеннях. */
-export function NotificationsPanel({ onError, onNotice }: {
+export function NotificationsPanel({ onError, onNotice, onChanged }: {
   onError: (message: string) => void;
   onNotice: (message: string) => void;
+  /** Викликається після зміни налаштувань або підключення Telegram. */
+  onChanged?: () => void;
 }) {
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const [busy, setBusy] = useState(false);
@@ -30,6 +32,7 @@ export function NotificationsPanel({ onError, onNotice }: {
     setBusy(true);
     try {
       setSettings(await action());
+      onChanged?.();
       if (success) onNotice(success);
     } catch (requestError) {
       onError(errorMessage(requestError));
@@ -61,12 +64,13 @@ export function NotificationsPanel({ onError, onNotice }: {
           if (!item.telegram.linked) return;
           setSettings(item);
           setLink(null);
+          onChanged?.();
           onNotice("Telegram підключено");
         })
         .catch(() => undefined);
     }, POLL_MS);
     return () => window.clearInterval(timer);
-  }, [link, waiting, onNotice]);
+  }, [link, waiting, onNotice, onChanged]);
 
   if (!settings) return null;
   const { telegram } = settings;
@@ -101,24 +105,7 @@ export function NotificationsPanel({ onError, onNotice }: {
                 <small>Сповіщення приходитимуть у чат із ботом</small>
               </span>
             </label>
-            {telegram.username && !telegram.contact_hidden && (
-              <label className="notify-row">
-                <input type="checkbox" checked={settings.email_contact_hidden} disabled={busy} onChange={(event) => void update({ email_contact_hidden: event.target.checked })} />
-                <span>
-                  <strong>Приховати пошту в оголошеннях</strong>
-                  <small>Покупці бачитимуть лише ваш Telegram. Якщо приховати й Telegram, пошту буде показано знову.</small>
-                </span>
-              </label>
-            )}
-            {telegram.username ? (
-              <label className="notify-row">
-                <input type="checkbox" checked={!telegram.contact_hidden} disabled={busy} onChange={(event) => void update({ telegram_contact_hidden: !event.target.checked })} />
-                <span>
-                  <strong>Використовувати Telegram в оголошеннях</strong>
-                  <small>Ваш @{telegram.username} показується покупцям поруч із поштою. Змінити його не можна, лише вимкнути.</small>
-                </span>
-              </label>
-            ) : (
+            {!telegram.username && (
               <p className="form-hint">У вашому Telegram немає username, тому в оголошеннях його не буде видно. Сповіщення працюватимуть.</p>
             )}
             <button className="button button-text" type="button" disabled={busy} onClick={() => void run(unlinkTelegram, "Telegram відключено")}>Відключити Telegram</button>
@@ -144,7 +131,7 @@ export function NotificationsPanel({ onError, onNotice }: {
 }
 
 /** Галочка «Використовувати Telegram» у блоці контактів: керує тим самим налаштуванням, що й профіль. */
-export function UseTelegramToggle({ onError }: { onError: (message: string) => void }) {
+export function UseTelegramToggle({ onError, refreshKey = 0 }: { onError: (message: string) => void; refreshKey?: number }) {
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -154,7 +141,7 @@ export function UseTelegramToggle({ onError }: { onError: (message: string) => v
       .then((item) => { if (!cancelled) setSettings(item); })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, []);
+  }, [refreshKey]);
 
   if (!settings || !settings.telegram.available) return null;
   const { telegram } = settings;

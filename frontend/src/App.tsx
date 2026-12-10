@@ -1087,7 +1087,6 @@ function ListingForm({ mode, listing, accountEmail, initialContact, categories, 
               <div className="contact-fields">
                 <label><span>Пошта акаунта</span><input className="field-locked" value={contact} disabled readOnly aria-describedby="contact-locked-hint" /></label>
                 <p className="form-hint" id="contact-locked-hint">Підставляється з вашого входу й не змінюється. Telegram додається автоматично, якщо підключений у профілі.</p>
-                <UseTelegramToggle onError={onError} />
                 <div className="contact-extra">
                   <label><span>Телефон <small>необов’язково</small></span><input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={20} placeholder="+380 50 123 45 67" /></label>
                   <label><span>Локація <small>необов’язково</small></span><input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={60} placeholder="Київ, Контрактова площа" /></label>
@@ -1947,6 +1946,8 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
   const parts = useMemo(() => unpackContact(user?.contact ?? ""), [user?.contact]);
   const [name, setName] = useState(user?.display_name ?? "");
   const contact = user?.email ?? "";
+  const [notifyVersion, setNotifyVersion] = useState(0);
+  const bumpNotify = useCallback(() => setNotifyVersion((value) => value + 1), []);
   const [phone, setPhone] = useState(parts.phone);
   const [location, setLocation] = useState(parts.location);
   const [saving, setSaving] = useState(false);
@@ -2051,6 +2052,7 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
           <div className="form-block-head"><div><h2>Контакти</h2><p className="form-hint">Пошта береться з вашого входу й показується в оголошеннях разом з підключеним Telegram. Телефон і локація підставляються у нові оголошення; контакти бачать лише авторизовані користувачі.</p></div></div>
           <div className="contact-fields">
             <label><span>Пошта акаунта</span><input className="field-locked" value={contact} disabled readOnly /></label>
+            <UseTelegramToggle onError={onError} refreshKey={notifyVersion} />
             <div className="contact-extra">
               <label><span>Телефон <small>необов’язково</small></span><input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={20} placeholder="+380 50 123 45 67" /></label>
               <label><span>Локація <small>необов’язково</small></span><input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={60} placeholder="Київ, Контрактова площа" /></label>
@@ -2058,7 +2060,7 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
           </div>
         </section>
 
-        <NotificationsPanel onError={onError} onNotice={onNotice} />
+        <NotificationsPanel onError={onError} onNotice={onNotice} onChanged={bumpNotify} />
 
         {formError && <p className="form-error" role="alert">{formError}</p>}
         <div className="form-actions sticky-actions">
