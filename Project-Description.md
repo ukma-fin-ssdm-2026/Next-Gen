@@ -60,7 +60,7 @@ Baraholka NaUKMA розв'язує проблему розпорошених о�
 ### 6. Припущення та обмеження
 - **Стек:** React (frontend), FastAPI (backend), PostgreSQL (БД).
 - **Автентифікація:** Microsoft Entra ID НаУКМА, OpenID Connect / OAuth 2.0 Authorization Code Flow; застосунок зареєстровано як single-tenant, redirect URI розгорнутого стенду налаштовано, вхід через реальний tenant перевірено 28.10.2026.
-- **Хостинг:** Docker Compose з Traefik (HTTPS), розгорнута версія — <https://baraholka-naukma.duckdns.org>.
+- **Хостинг:** Docker Compose з Traefik (HTTPS), розгорнута версія — <https://baraholka-naukma.app>.
 - **Команда:** 4 студенти, семестр (вересень–грудень 2026), паралельно з іншими курсами - орієнтовно 4–6 год/тиждень на людину поза піковими дедлайнами лабораторних.
 - **Дані для тестування:** реальних даних немає, оголошення й категорії для розробки - тестові/вигадані.
 

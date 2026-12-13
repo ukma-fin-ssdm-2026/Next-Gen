@@ -42,7 +42,7 @@ node "Сервер розгортання (Docker Compose)" as host {
 
 user --> browser : використовує
 frontend --> internet : HTTPS
-internet --> traefik : HTTPS 443\nbaraholka-naukma.duckdns.org
+internet --> traefik : HTTPS 443\nbaraholka-naukma.app
 traefik --> backend : HTTP :8000\n(мережа proxy)
 backend --> dist : віддає SPA
 backend --> sessions : cookie baraholka_session

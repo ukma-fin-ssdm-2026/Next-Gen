@@ -136,7 +136,7 @@ src/
 | Профіль користувача (FR-014) | Реалізовано | `src/services/profile.py` |
 | Скарги, звернення до адміністрації, журнали дій користувачів і адміністраторів (FR-016–FR-018) | Реалізовано | `src/api/routers/complaints.py`, `feedback.py`, `activity.py` |
 | React-інтерфейс; FastAPI віддає зібраний `frontend/dist` | Реалізовано | `frontend/`, `docs/frontend/frontend.md` |
-| Розгортання: Docker Compose + Traefik (HTTPS) | Розгорнуто: <https://baraholka-naukma.duckdns.org> | `Dockerfile`, `compose.yaml` |
+| Розгортання: Docker Compose + Traefik (HTTPS) | Розгорнуто: <https://baraholka-naukma.app> | `Dockerfile`, `compose.yaml` |
 | CI: Black, Flake8, Bandit, pip-audit, фронтенд (test + build), pytest з порогом покриття 85% (зараз ~92%), OpenAPI, PostgreSQL job з Alembic round-trip | Запускається на push у `main` і на PR у `main` | `.github/workflows/ci.yml` |
 
 Відомі обмеження: серверні сесії зберігаються в пам'яті процесу, тож після перезапуску API потрібен повторний вхід; інтерфейсу адміністратора для створення, перейменування й деактивації категорій ще немає (кінцеві точки `POST`/`PATCH /api/v1/categories` є).

@@ -52,7 +52,7 @@
 
 ## Розгортання
 
-Розгорнута версія: <https://baraholka-naukma.duckdns.org>. Схема (`compose.yaml`, діаграма `uml/deployment.puml`):
+Розгорнута версія: <https://baraholka-naukma.app>. Схема (`compose.yaml`, діаграма `uml/deployment.puml`):
 
 - **Traefik** (зовнішній reverse proxy) приймає HTTPS із сертифікатом Let's Encrypt і перенаправляє HTTP на HTTPS.
 - **api** — один контейнер з FastAPI і зібраним React; файлова система лише для читання, `no-new-privileges`, запуск від непривілейованого користувача.
