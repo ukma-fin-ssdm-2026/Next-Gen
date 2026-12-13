@@ -1028,3 +1028,26 @@ footer { background: linear-gradient(120deg, #16213f 0%, #1f3169 100%); border-t
   .footer-brand .brand-mark { width: 28px; height: 28px; font-size: 15px; }
   .footer-brand .naukma-logo { height: 22px; }
 }
+
+/* ===== Широкі екрани (2K і більше): вміст у колонці до ~1728px по центру, фон на всю ширину ===== */
+:root { --wide-extra: max(0px, calc((100vw - 1728px) / 2)); }
+@media (min-width: 1729px) {
+  .topbar,
+  .app-shell:has(.hero) .topbar { padding-inline: calc(clamp(22px, 5vw, 76px) + var(--wide-extra)); }
+  .hero {
+    padding-left: calc(clamp(22px, 5vw, 76px) + var(--wide-extra));
+    padding-right: calc(clamp(28px, 11vw, 175px) + var(--wide-extra));
+  }
+  .hero-building { right: calc(-265px + var(--wide-extra)); }
+  .hero-art { right: calc(-140px + var(--wide-extra)); }
+  .catalog-section, .how-section, .page-main, footer { padding-inline: calc(clamp(22px, 6vw, 94px) + var(--wide-extra)); }
+}
+/* На дуже широких екранах правий край будівлі видно повністю: плавно згасаємо його */
+@media (min-width: 2000px) {
+  .hero-building {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14%, #000 86%, transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 14%, #000 86%, transparent 100%);
+  }
+}
+/* Коли сторінка вже масштабована під широкий екран (див. fitWideScreen.ts), колонка не потрібна */
+:root[data-zoomed] { --wide-extra: 0px; }
