@@ -1051,3 +1051,26 @@ footer { background: linear-gradient(120deg, #16213f 0%, #1f3169 100%); border-t
 }
 /* Коли сторінка вже масштабована під широкий екран (див. fitWideScreen.ts), колонка не потрібна */
 :root[data-zoomed] { --wide-extra: 0px; }
+
+/* ===== iOS Safari: фон і кнопка «+» під плаваючою панеллю вкладок ===== */
+/* Фоновий шар тягнемо на повну (велику) висоту в'юпорта, щоб під панеллю Safari не лишалось світлої смуги */
+body::before { inset: 0 0 auto 0; height: 100vh; height: 100lvh; }
+@media (max-width: 760px) {
+  /* Кнопка «+» не просто з'їжджає вниз (на iOS вона лишається видимою під склом панелі), а зникає повністю */
+  .fab { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transition: transform 240ms ease, opacity 200ms ease, visibility 0s linear 0s; }
+  .fab-hidden { opacity: 0; visibility: hidden; pointer-events: none; transition: transform 240ms ease, opacity 200ms ease, visibility 0s linear 240ms; }
+}
+@media (max-width: 480px) {
+  .fab { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* Кнопка «+» у стилі решти кнопок: градієнт, білий плюс, коло, м'яке світіння */
+@media (max-width: 760px) {
+  .fab {
+    background: var(--grad-accent);
+    color: #fff;
+    border-radius: 50%;
+    font-weight: 500;
+    box-shadow: 0 12px 28px rgba(238, 107, 92, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+}
