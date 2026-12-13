@@ -13,7 +13,7 @@
 
 Студентський маркетплейс оголошень НаУКМА. Командний проєкт з курсу SSDM 2026.
 
-- **Розгорнута версія:** <https://baraholka-naukma.duckdns.org>
+- **Розгорнута версія:** <https://baraholka-naukma.app>
 - **Документація API (Swagger UI):** <https://ukma-fin-ssdm-2026.github.io/Next-Gen>
 - **Права адміністратора для перевірки:** на розгорнутій версії адміністраторів задає змінна `ADMIN_EMAILS` на сервері. Надішліть свою адресу `@ukma.edu.ua` на  a.solodkyi@ukma.edu.ua (Артем Солодкий) — ми додамо її до списку й перезапустимо API. Після цього вийдіть і знову увійдіть через Microsoft: роль `ADMIN` призначається під час входу, і в меню з'явиться адмін-панель.
 
@@ -283,7 +283,7 @@ npm run build      # збірка в frontend/dist, яку віддає FastAPI
 
 ## Розгортання на сервері
 
-Розгорнута версія: <https://baraholka-naukma.duckdns.org> (Docker Compose, Traefik).
+Розгорнута версія: <https://baraholka-naukma.app> (Docker Compose, Traefik).
 
 ```bash
 docker compose up -d --build  # збірка, міграції (сервіс migrate) і запуск
@@ -292,7 +292,7 @@ docker compose up -d --build  # збірка, міграції (сервіс mig
 - Змінні середовища беруться з `.env` (шаблон — `.env.example`): Microsoft Entra, `BARAHOLKA_HOST`, `ADMIN_EMAILS`, `DATABASE_URL`.
 - Схему БД створюють і оновлюють міграції Alembic (`alembic upgrade head`); `alembic check` у CI має показувати «No new upgrade operations detected».
 - Резервне копіювання й відновлення: [docs/operations/backup-restore.md](docs/operations/backup-restore.md).
-- Перевірка працездатності: <https://baraholka-naukma.duckdns.org/health>.
+- Перевірка працездатності: <https://baraholka-naukma.app/health>.
 
 > ### Нотатка «Використання ШІ»
 > - **Інструменти:** Codex (OpenAI).
