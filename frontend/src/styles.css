@@ -1053,8 +1053,10 @@ footer { background: linear-gradient(120deg, #16213f 0%, #1f3169 100%); border-t
 :root[data-zoomed] { --wide-extra: 0px; }
 
 /* ===== iOS Safari: фон і кнопка «+» під плаваючою панеллю вкладок ===== */
-/* Фоновий шар тягнемо на повну (велику) висоту в'юпорта, щоб під панеллю Safari не лишалось світлої смуги */
-body::before { inset: 0 0 auto 0; height: 100vh; height: 100lvh; }
+/* Фон лежить на всій висоті сторінки, а не на екрані: iOS Safari не пускає fixed-шар під свою панель вкладок,
+   і там виднілась світла смуга. Так шва між фоном і областю під панеллю немає. */
+body { position: relative; }
+body::before { position: absolute; inset: 0; }
 @media (max-width: 760px) {
   /* Кнопка «+» не просто з'їжджає вниз (на iOS вона лишається видимою під склом панелі), а зникає повністю */
   .fab { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transition: transform 240ms ease, opacity 200ms ease, visibility 0s linear 0s; }
