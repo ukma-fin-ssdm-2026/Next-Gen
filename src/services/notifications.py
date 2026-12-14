@@ -157,7 +157,7 @@ class NotificationService:
     def notify_user(
         self, user_id: UUID, kind: str, key: str, text: str, path: str, button: str
     ) -> bool:
-        """Одне службове Telegram-сповіщення користувачу (наприклад, рішення модератора)."""
+        """Одне службове Telegram-сповіщення користувачу (напр., рішення модератора)."""
         try:
             user = self._users.get_by_id(user_id)
             if user is None:

@@ -1,4 +1,4 @@
-"""Політика авто-модерації: рушій правил плюс перевірки, що потребують сховища (FR-023)."""
+"""Політика авто-модерації: правила плюс перевірки зі сховищем (FR-023)."""
 
 from collections.abc import Callable
 from datetime import datetime, timedelta

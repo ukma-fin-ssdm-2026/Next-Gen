@@ -6221,7 +6221,7 @@ components:
             minLength: 5
           - type: 'null'
           title: Reason
-          description: Необов'язковий коментар до схвалення (за замовчуванням стандартний)
+          description: Необов'язковий коментар до схвалення (є стандартний)
           examples:
           - Перевірено вручну, збіг хибний
       type: object

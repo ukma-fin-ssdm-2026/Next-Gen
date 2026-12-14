@@ -1,0 +1,230 @@
+diff --git a/docs/api/openapi-generated.yaml b/docs/api/openapi-generated.yaml
+index 710def8..165e05d 100644
+--- a/docs/api/openapi-generated.yaml
++++ b/docs/api/openapi-generated.yaml
+@@ -6221,7 +6221,7 @@ components:
+             minLength: 5
+           - type: 'null'
+           title: Reason
+-          description: Необов'язковий коментар до схвалення (за замовчуванням стандартний)
++          description: Необов'язковий коментар до схвалення (є стандартний)
+           examples:
+           - Перевірено вручну, збіг хибний
+       type: object
+diff --git a/src/api/schemas/moderation.py b/src/api/schemas/moderation.py
+index 6bd13db..2d6fc06 100644
+--- a/src/api/schemas/moderation.py
++++ b/src/api/schemas/moderation.py
+@@ -56,7 +56,7 @@ class ModerationApproveRequest(BaseModel):
+ 
+     reason: ModerationReason | None = Field(
+         None,
+-        description="Необов'язковий коментар до схвалення (за замовчуванням стандартний)",
++        description="Необов'язковий коментар до схвалення (є стандартний)",
+         examples=["Перевірено вручну, збіг хибний"],
+     )
+ 
+diff --git a/src/services/auto_moderation.py b/src/services/auto_moderation.py
+index bf75156..2c315d3 100644
+--- a/src/services/auto_moderation.py
++++ b/src/services/auto_moderation.py
+@@ -1,4 +1,4 @@
+-"""Політика авто-модерації: рушій правил плюс перевірки, що потребують сховища (FR-023)."""
++"""Політика авто-модерації: правила плюс перевірки зі сховищем (FR-023)."""
+ 
+ from collections.abc import Callable
+ from datetime import datetime, timedelta
+diff --git a/src/services/notifications.py b/src/services/notifications.py
+index 6575618..10e7871 100644
+--- a/src/services/notifications.py
++++ b/src/services/notifications.py
+@@ -157,7 +157,7 @@ class NotificationService:
+     def notify_user(
+         self, user_id: UUID, kind: str, key: str, text: str, path: str, button: str
+     ) -> bool:
+-        """Одне службове Telegram-сповіщення користувачу (наприклад, рішення модератора)."""
++        """Одне службове Telegram-сповіщення користувачу (напр., рішення модератора)."""
+         try:
+             user = self._users.get_by_id(user_id)
+             if user is None:
+diff --git a/tests/test_auto_moderation_flow.py b/tests/test_auto_moderation_flow.py
+index a171b88..f378446 100644
+--- a/tests/test_auto_moderation_flow.py
++++ b/tests/test_auto_moderation_flow.py
+@@ -1,4 +1,5 @@
+-"""Тести потоку авто-модерації: сервіс, адмін-черга, HTTP і Telegram-сповіщення (FR-023).
++"""Тести потоку авто-модерації: сервіс, адмін-черга, HTTP і Telegram-сповіщення
++(FR-023).
+ 
+ Підозріле оголошення не потрапляє в каталог (PENDING_REVIEW), адміністратор
+ схвалює чи відхиляє його, а Telegram-сповіщення про чергу й скарги йдуть лише
+@@ -113,7 +114,8 @@ def create_flagged(client: TestClient, payload: dict) -> dict:
+ def test_flagged_listing_is_held_and_hidden_from_everyone_else(
+     client: TestClient, login_as, listing_payload, alerts
+ ) -> None:
+-    """[TP-059] [FR-023] Підозріле оголошення: PENDING_REVIEW, у каталозі й пошуку його немає."""
++    """[TP-059] [FR-023] Підозріле оголошення: PENDING_REVIEW, у каталозі й пошуку
++    його немає."""
+     # Arrange
+     owner = login_as()
+     # Act
+@@ -171,7 +173,8 @@ def test_public_responses_never_carry_moderation_note(
+ def test_admin_listings_skip_auto_moderation(
+     client: TestClient, login_as, listing_payload, alerts
+ ) -> None:
+-    """[TP-059] [FR-023] Оголошення адміністратора не затримуються (модератор і є рішення)."""
++    """[TP-059] [FR-023] Оголошення адміністратора не затримуються (модератор і є
++    рішення)."""
+     login_as(role=UserRole.ADMIN)
+     body = create(client, listing_payload, title="Продам пістолет").json()
+     assert body["status"] == "ACTIVE"
+@@ -213,7 +216,8 @@ def test_duplicate_and_hourly_limit_hold_listing(
+ def test_edit_into_violation_returns_listing_to_review(
+     client: TestClient, login_as, listing_payload, alerts
+ ) -> None:
+-    """[TP-059] [FR-023] Правка активного оголошення з телефоном у тексті повертає його на перевірку."""
++    """[TP-059] [FR-023] Правка активного оголошення з телефоном у тексті повертає
++    його на перевірку."""
+     login_as()
+     created = create(client, listing_payload).json()
+     response = client.patch(
+@@ -245,7 +249,8 @@ def test_clean_edit_keeps_listing_active_and_price_edit_is_not_screened(
+ def test_edit_does_not_auto_publish_a_pending_listing(
+     client: TestClient, login_as, listing_payload
+ ) -> None:
+-    """[TP-059] [FR-023] Автор не може «відредагувати» собі схвалення: чекає адміністратора."""
++    """[TP-059] [FR-023] Автор не може «відредагувати» собі схвалення: чекає
++    адміністратора."""
+     login_as()
+     created = create_flagged(client, listing_payload)
+     edited = client.patch(
+@@ -259,7 +264,8 @@ def test_edit_does_not_auto_publish_a_pending_listing(
+ def test_pending_listing_is_not_favoritable_or_contactable(
+     client: TestClient, login_as, listing_payload
+ ) -> None:
+-    """[TP-059] [FR-023] [FR-010] На оголошення в черзі не можна додати в обране чи взяти контакт."""
++    """[TP-059] [FR-023] [FR-010] На оголошення в черзі не можна додати в обране чи
++    взяти контакт."""
+     login_as()
+     created = create_flagged(client, listing_payload)
+     login_as()
+@@ -273,7 +279,8 @@ def test_pending_listing_is_not_favoritable_or_contactable(
+ def test_review_endpoints_require_admin(
+     client: TestClient, login_as, listing_payload
+ ) -> None:
+-    """[TP-059] [FR-023] [SEC-001] Черга й рішення: 401 без сесії, 403 для звичайного користувача."""
++    """[TP-059] [FR-023] [SEC-001] Черга й рішення: 401 без сесії, 403 для звичайного
++    користувача."""
+     login_as()
+     created = create_flagged(client, listing_payload)
+     target = f"{API}/admin/listings/{created['id']}"
+@@ -295,7 +302,8 @@ def test_review_endpoints_require_admin(
+ def test_admin_sees_queue_with_reason_and_total(
+     client: TestClient, login_as, listing_payload
+ ) -> None:
+-    """[TP-059] [FR-023] Адмін бачить чергу з причиною затримки та кількістю в X-Total-Count."""
++    """[TP-059] [FR-023] Адмін бачить чергу з причиною затримки та кількістю в
++    X-Total-Count."""
+     login_as()
+     created = create_flagged(client, listing_payload)
+     login_as(role=UserRole.ADMIN)
+@@ -311,7 +319,8 @@ def test_admin_sees_queue_with_reason_and_total(
+ def test_admin_approves_listing_which_goes_public_and_notifies_seller(
+     client: TestClient, login_as, listing_payload, moderation_actions, alerts
+ ) -> None:
+-    """[TP-059] [FR-023] Схвалення: ACTIVE, видно в каталозі, запис APPROVE_LISTING, автора сповіщено."""
++    """[TP-059] [FR-023] Схвалення: ACTIVE, видно в каталозі, запис APPROVE_LISTING,
++    автора сповіщено."""
+     seller = login_as()
+     created = create_flagged(client, listing_payload)
+     admin = login_as(role=UserRole.ADMIN)
+@@ -334,7 +343,8 @@ def test_admin_approves_listing_which_goes_public_and_notifies_seller(
+ def test_admin_rejects_listing_author_sees_reason(
+     client: TestClient, login_as, listing_payload, alerts
+ ) -> None:
+-    """[TP-059] [FR-023] Відхилення: REMOVED_BY_MODERATOR, причину бачить автор, у каталозі немає."""
++    """[TP-059] [FR-023] Відхилення: REMOVED_BY_MODERATOR, причину бачить автор, у
++    каталозі немає."""
+     seller = login_as()
+     created = create_flagged(client, listing_payload)
+     login_as(role=UserRole.ADMIN)
+@@ -355,7 +365,8 @@ def test_admin_rejects_listing_author_sees_reason(
+ def test_reject_requires_reason_and_a_pending_listing(
+     client: TestClient, login_as, listing_payload
+ ) -> None:
+-    """[TP-059] [FR-023] Відхилення: коротка причина — 422; активне чи вигадане оголошення — 404."""
++    """[TP-059] [FR-023] Відхилення: коротка причина — 422; активне чи вигадане
++    оголошення — 404."""
+     login_as()
+     created = create_flagged(client, listing_payload)
+     login_as(role=UserRole.ADMIN)
+@@ -420,7 +431,8 @@ def test_decision_rolls_back_listing_when_audit_write_fails(
+ def test_category_approval_also_moves_pending_listings(
+     listing_repository,
+ ) -> None:
+-    """[TP-059] [FR-023] [FR-015] Листинги в черзі теж переходять у схвалену категорію."""
++    """[TP-059] [FR-023] [FR-015] Листинги в черзі теж переходять у схвалену
++    категорію."""
+     from src.services.category_suggestions import LIVE_LISTING_STATUSES
+ 
+     assert ListingStatus.PENDING_REVIEW in LIVE_LISTING_STATUSES
+@@ -482,7 +494,8 @@ def build_notifier(
+ 
+ 
+ def test_admin_alert_goes_only_to_eligible_admins() -> None:
+-    """[TP-060] [FR-024] Сповіщення отримують лише незаблоковані адміни з Telegram і ввімкненим каналом."""
++    """[TP-060] [FR-024] Сповіщення отримують лише незаблоковані адміни з Telegram і
++    ввімкненим каналом."""
+     users = InMemoryUserRepository()
+     eligible = users.save(make_user(UserRole.ADMIN, telegram_id=111))
+     users.save(make_user(UserRole.ADMIN, telegram_id=222, is_blocked=True))
+@@ -502,7 +515,8 @@ def test_admin_alert_goes_only_to_eligible_admins() -> None:
+ 
+ 
+ def test_admin_alert_is_throttled_per_kind() -> None:
+-    """[TP-060] [FR-024] Однотипні сповіщення не частіше за інтервал; інший тип іде окремо."""
++    """[TP-060] [FR-024] Однотипні сповіщення не частіше за інтервал; інший тип іде
++    окремо."""
+     users = InMemoryUserRepository()
+     users.save(make_user(UserRole.ADMIN, telegram_id=111))
+     sent = Sent()
+@@ -516,7 +530,8 @@ def test_admin_alert_is_throttled_per_kind() -> None:
+ 
+ 
+ def test_admin_alert_over_http_puts_link_in_text_without_buttons() -> None:
+-    """[TP-060] [FR-024] Локально (http) Telegram не приймає кнопки: посилання йде в тексті."""
++    """[TP-060] [FR-024] Локально (http) Telegram не приймає кнопки: посилання йде в
++    тексті."""
+     users = InMemoryUserRepository()
+     users.save(make_user(UserRole.ADMIN, telegram_id=111))
+     sent = Sent()
+@@ -542,7 +557,8 @@ def test_alert_failure_never_breaks_the_caller() -> None:
+ 
+ 
+ def test_notify_user_respects_preferences_and_blocking() -> None:
+-    """[TP-060] [FR-024] Автор отримує рішення лише якщо Telegram підключено й не вимкнено."""
++    """[TP-060] [FR-024] Автор отримує рішення лише якщо Telegram підключено й не
++    вимкнено."""
+     users = InMemoryUserRepository()
+     seller = users.save(make_user(telegram_id=555))
+     muted = users.save(make_user(telegram_id=556, notify_telegram=False))
+@@ -615,7 +631,8 @@ def test_complaint_succeeds_even_if_alert_fails(
+ 
+ 
+ def test_message_report_alert_omits_message_text() -> None:
+-    """[TP-060] [FR-024] [SEC-003] Сповіщення про скаргу на чат не містить тексту повідомлення."""
++    """[TP-060] [FR-024] [SEC-003] Сповіщення про скаргу на чат не містить тексту
++    повідомлення."""
+     from src.services.message_reports import REASON_LABELS
+     from src.domain.message_reports import MessageReportReason
+ 
+@@ -625,7 +642,8 @@ def test_message_report_alert_omits_message_text() -> None:
+ 
+ 
+ def test_in_memory_repository_helpers_match_contract() -> None:
+-    """[TP-059] [FR-023] In-memory репозиторій: черга найстаріші першими, сторінки й загальна кількість."""
++    """[TP-059] [FR-023] In-memory репозиторій: черга найстаріші першими, сторінки й
++    загальна кількість."""
+     from src.domain.listings import Listing, SEED_CATEGORY_ID
+ 
+     def pending(title, minutes):

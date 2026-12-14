@@ -56,7 +56,7 @@ class ModerationApproveRequest(BaseModel):
 
     reason: ModerationReason | None = Field(
         None,
-        description="Необов'язковий коментар до схвалення (за замовчуванням стандартний)",
+        description="Необов'язковий коментар до схвалення (є стандартний)",
         examples=["Перевірено вручну, збіг хибний"],
     )
 
