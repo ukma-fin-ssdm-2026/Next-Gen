@@ -347,4 +347,15 @@ def test_fingerprint_keeps_numbers_so_variants_are_not_duplicates():
 
 def test_userinfo_trick_in_link_is_still_held():
     """[TP-059] [FR-023] «домен@чужий-хост» не проходить (вважається контактом)."""
-    assert codes("Ноутбук", "https://baraholka-naukma.app@evil.com/") != []
+    found = codes("Ноутбук", "https://baraholka-naukma.app@evil.com/")
+    assert "spam:link" in found
+
+
+def test_url_with_at_sign_in_path_is_flagged_as_link():
+    """[TP-059] [FR-023] «@» у шляху посилання не робить його винятком."""
+    assert "spam:link" in codes("Ноутбук", "https://evil.example/@1")
+
+
+def test_email_domain_alone_is_not_reported_as_link():
+    """[TP-059] [FR-023] Домен в адресі email дає лише «контакт», а не «посилання»."""
+    assert codes("Книга", "пишіть student@ukma.edu.ua") == ["spam:contact"]

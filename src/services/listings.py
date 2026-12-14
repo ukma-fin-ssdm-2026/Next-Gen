@@ -326,6 +326,10 @@ class ListingService:
         )
         with self._listing_lock:
             listing = self._require_owned(listing_id, actor_id)
+            # Форма завжди шле і заголовок, і опис: перевіряємо лише справжню зміну.
+            text_changed = (title is not None and title != listing.title) or (
+                description is not None and description != listing.description
+            )
             if title is not None:
                 listing.title = title
             if description is not None:
@@ -342,7 +346,7 @@ class ListingService:
             held = self._hold_if_edit_flagged(
                 listing,
                 actor_id,
-                text_changed=title is not None or description is not None,
+                text_changed=text_changed,
             )
             saved = self._repository.save(replace(listing))
         if held:

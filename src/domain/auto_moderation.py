@@ -185,10 +185,16 @@ def find_spam(
 ) -> list[ModerationFinding]:
     """Посилання, контакти в тексті, довгі повтори й «крик» великими літерами."""
     findings: list[ModerationFinding] = []
+    email_spans = [found.span() for found in _EMAIL.finditer(text)]
     links = [
-        item
-        for item in _URL.findall(text)
-        if not _is_allowed_host(item, allowed_hosts) and "@" not in item
+        found.group(0)
+        for found in _URL.finditer(text)
+        # Домен усередині адреси email не є посиланням; будь-який інший URL
+        # (зокрема з «@» у шляху чи «user@host») перевіряється за хостом.
+        if not any(
+            start <= found.start() and found.end() <= end for start, end in email_spans
+        )
+        and not _is_allowed_host(found.group(0), allowed_hosts)
     ]
     if links:
         findings.append(

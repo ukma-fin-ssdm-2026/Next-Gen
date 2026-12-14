@@ -666,3 +666,25 @@ def test_in_memory_repository_helpers_match_contract() -> None:
     assert total == 3
     page, _ = repository.list_pending_review(2, 2)
     assert [item.title for item in page] == ["третє"]
+
+
+def test_resending_unchanged_text_does_not_return_approved_listing_to_review(
+    client: TestClient, login_as, listing_payload, listing_repository
+) -> None:
+    """[TP-059] [FR-023] Збереження форми з тим самим текстом (зміна ціни) не ховає."""
+    owner = login_as()
+    created = create(client, listing_payload).json()
+    row = listing_repository.get(UUID(created["id"]))
+    row.title = "Іграшковий пістолет"  # схвалений адміном хибний збіг
+    listing_repository.save(row)
+    response = client.patch(
+        f"{API}/listings/{created['id']}",
+        json={"title": row.title, "description": row.description, "price": 70.0},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "ACTIVE"
+    assert owner.user_id == row.user_id
+    changed = client.patch(
+        f"{API}/listings/{created['id']}", json={"description": "Тепер ще й нова"}
+    )
+    assert changed.json()["status"] == "PENDING_REVIEW"
