@@ -32,7 +32,11 @@ from src.domain.moderation import (
 from src.domain.users import CurrentUser, User, UserRole
 from src.repositories.categories import CategoryRepository
 from src.repositories.category_suggestions import CategorySuggestionRepository
-from src.repositories.listings import ListingRepository, get_listing_mutation_lock
+from src.repositories.listings import (
+    LIVE_STATUSES as LIVE_LISTING_STATUSES,
+    ListingRepository,
+    get_listing_mutation_lock,
+)
 from src.repositories.moderation import ModerationActionRepository
 from src.services.categories import CategoryService
 
@@ -181,7 +185,7 @@ class CategorySuggestionService:
                         if (
                             current is None
                             or current.suggested_category_id != suggestion_id
-                            or current.status != ListingStatus.ACTIVE
+                            or current.status not in LIVE_LISTING_STATUSES
                             or current.category_id != OTHER_CATEGORY_ID
                         ):
                             continue

@@ -14,7 +14,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Protocol
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from src.config import NotificationSettings
 from src.domain.exceptions import ProfileNotFoundError
@@ -33,6 +33,8 @@ logger = logging.getLogger(__name__)
 
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="notify")
 
+# Простір імен для ключів ліміту службових сповіщень (рядок throttle без FK на розмову).
+_ALERT_NAMESPACE = UUID("6f1f5f0e-0b57-4d8a-9c3e-3c1b8a2f4d10")
 LINK_TOKEN_TTL_SECONDS = 600
 _START_COMMAND = "/start"
 DEV_BOT_USERNAME = "dev_fake_bot"
@@ -55,6 +57,18 @@ class TelegramChannel(Protocol):
         telegram_id: int,
         text: str,
         buttons: list[list[tuple[str, str]]] | None = None,
+    ) -> bool: ...
+
+
+class AlertNotifier(Protocol):
+    """Службові Telegram-сповіщення: рішення модератора, черга, скарги (FR-023)."""
+
+    def notify_admins(
+        self, kind: str, text: str, path: str, button: str, key: str = ""
+    ) -> int: ...
+
+    def notify_user(
+        self, user_id: UUID, kind: str, key: str, text: str, path: str, button: str
     ) -> bool: ...
 
 
@@ -118,6 +132,67 @@ class NotificationService:
                 self._unread_for(recipient_id),
             )
         return True
+
+    # -- службові сповіщення (модерація, скарги; FR-023) ----------------------
+
+    def notify_admins(
+        self, kind: str, text: str, path: str, button: str, key: str = ""
+    ) -> int:
+        """Сповіщає в Telegram усіх адміністраторів із підключеним ботом.
+
+        `kind` (+ необов'язковий `key`) задає ключ ліміту: однотипні сповіщення
+        не частіше, ніж раз на `admin_alert_interval_seconds`, щоб потік скарг
+        не засипав адміністраторів. Повертає кількість поставлених відправок.
+        Збій сповіщення ніколи не повертається до запиту, що його викликав.
+        """
+        try:
+            return sum(
+                self._alert_user(admin, kind, key, text, path, button)
+                for admin in self._users.list_admins()
+            )
+        except Exception:  # noqa: BLE001 - сповіщення не має ламати основну дію
+            logger.exception("Не вдалося сповістити адміністраторів: %s", kind)
+            return 0
+
+    def notify_user(
+        self, user_id: UUID, kind: str, key: str, text: str, path: str, button: str
+    ) -> bool:
+        """Одне службове Telegram-сповіщення користувачу (наприклад, рішення модератора)."""
+        try:
+            user = self._users.get_by_id(user_id)
+            if user is None:
+                return False
+            return bool(self._alert_user(user, kind, key, text, path, button))
+        except Exception:  # noqa: BLE001
+            logger.exception("Не вдалося сповістити користувача: %s", kind)
+            return False
+
+    def _alert_user(
+        self, user: User, kind: str, key: str, text: str, path: str, button: str
+    ) -> int:
+        channel = self._telegram
+        if (
+            channel is None
+            or user.is_blocked
+            or not user.notify_telegram
+            or user.telegram_id is None
+        ):
+            return 0
+        interval = timedelta(seconds=self._settings.admin_alert_interval_seconds)
+        slot = uuid5(_ALERT_NAMESPACE, f"{kind}:{key}")
+        if not self._throttle.try_acquire(user.user_id, slot, self._clock(), interval):
+            return 0
+        link = f"{self._settings.app_url}{path}"
+        telegram_id = user.telegram_id
+        if link.startswith("https://"):
+            buttons: list[list[tuple[str, str]]] | None = [[(button, link)]]
+            body = text
+        else:
+            # Telegram приймає в кнопках лише https; локально посилання йде в тексті.
+            buttons = None
+            body = f"{text}\n{link}"
+        self._dispatch(lambda: channel.send(telegram_id, body, buttons))
+        return 1
 
     def _unread_for(self, user_id: UUID) -> int | None:
         """Кількість непрочитаних; збій підрахунку не має псувати сповіщення."""

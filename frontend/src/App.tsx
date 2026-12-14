@@ -58,6 +58,7 @@ import {
   MessageReportsPanel,
   FeedbackAdminPanel,
   FeedbackPage,
+  ReviewQueuePanel,
 } from "./SupportPanels";
 import { AdminReviewsPanel, MyRatingCard, SellerRatingBlock } from "./SellerRating";
 import { ChatPage, ContactSellerDialog, MessageIcon, useUnreadCount } from "./Chat";
@@ -640,7 +641,8 @@ const STATUS_LABELS: Record<string, string> = {
   RESERVED: "Зарезервоване",
   SOLD: "Продане",
   WITHDRAWN: "Знято",
-  REMOVED_BY_MODERATOR: "Знято модератором",
+  PENDING_REVIEW: "На перевірці",
+  REMOVED_BY_MODERATOR: "Відхилено модератором",
 };
 
 type PhotoItem = { id: string; preview: string; url?: string; file?: File; original?: File };
@@ -963,7 +965,7 @@ function ListingForm({ mode, listing, accountEmail, initialContact, categories, 
       let next = 0;
       const imageUrls = photos.map((photo) => photo.url ?? uploaded[next++].image_url);
       if (editing && listing) {
-        await updateListing(listing.id, {
+        const updated = await updateListing(listing.id, {
           title: title.trim(),
           description: description.trim(),
           price: Number(price),
@@ -972,8 +974,13 @@ function ListingForm({ mode, listing, accountEmail, initialContact, categories, 
           // Невідомий контакт (оголошення неактивне) не затираємо: шлемо його, лише коли він відомий або змінений.
           ...(initialContact || phone.trim() || location.trim() ? { contact: packedContact } : {}),
         });
-        onNotice("Зміни збережено");
-        navigate(`/listings/${listing.id}`);
+        if (updated.status === "PENDING_REVIEW") {
+          onNotice("Зміни збережено. Оголошення на перевірці модератора, у каталозі воно зʼявиться після схвалення");
+          navigate("/my");
+        } else {
+          onNotice("Зміни збережено");
+          navigate(`/listings/${listing.id}`);
+        }
       } else {
         const created = await createListing({
           title: title.trim(),
@@ -984,8 +991,14 @@ function ListingForm({ mode, listing, accountEmail, initialContact, categories, 
           contact: packedContact,
           image_urls: imageUrls,
         });
-        onNotice(isNewCategory ? `Оголошення опубліковано в «Інше». Категорію «${suggestion}» розгляне адміністратор` : "Оголошення опубліковано");
-        navigate(`/listings/${created.id}`);
+        if (created.status === "PENDING_REVIEW") {
+          // Авто-модерація затримала оголошення: публічної сторінки ще немає, ведемо в кабінет автора.
+          onNotice("Оголошення на перевірці модератора. Воно зʼявиться в каталозі після схвалення");
+          navigate("/my");
+        } else {
+          onNotice(isNewCategory ? `Оголошення опубліковано в «Інше». Категорію «${suggestion}» розгляне адміністратор` : "Оголошення опубліковано");
+          navigate(`/listings/${created.id}`);
+        }
       }
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "Не вдалося зберегти оголошення";
@@ -1141,6 +1154,7 @@ function MyCardContent({ listing, categoryName }: { listing: Listing; categoryNa
           <span className={`status-chip status-${listing.status}`}>{STATUS_LABELS[listing.status] ?? listing.status}</span>
         </div>
         <h3>{listing.title}</h3>
+        {listing.moderation_note && <p className={`moderation-note note-${listing.status}`}>{listing.moderation_note}</p>}
         <div className="card-foot">
           <strong className="price">{formatPrice(listing.price)}</strong>
           <span className="condition">{CONDITION_LABELS[listing.condition]}</span>
@@ -1183,7 +1197,7 @@ function MyListingsPage({ user, authChecked, categoryNames, onError, onNotice }:
     }
   }
 
-  const isLive = (item: Listing) => item.status === "ACTIVE" || item.status === "RESERVED";
+  const isLive = (item: Listing) => item.status === "ACTIVE" || item.status === "RESERVED" || item.status === "PENDING_REVIEW";
   const sorted = [...items].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const live = sorted.filter(isLive);
   const archive = sorted.filter((item) => !isLive(item));
@@ -1220,7 +1234,7 @@ function MyListingsPage({ user, authChecked, categoryNames, onError, onNotice }:
                   <MyCardContent listing={listing} categoryName={categoryNames.get(listing.category_id) ?? "Інше"} />
                 </Link>
               ) : (
-                // Публічний GET /listings/{id} не повертає знятих оголошень, тому посилання лише в активних.
+                // Публічний GET /listings/{id} не повертає знятих і тих, що на перевірці, тому посилання лише в активних.
                 <div className="card-main card-main-static">
                   <MyCardContent listing={listing} categoryName={categoryNames.get(listing.category_id) ?? "Інше"} />
                 </div>
@@ -2076,10 +2090,11 @@ function ProfilePage({ user, authChecked, onUserChange, onError, onNotice }: {
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UKMA_EMAIL_PATTERN = /^[^@\s]+@ukma\.edu\.ua$/i;
 
-type AdminTab = "moderation" | "categories" | "complaints" | "message-reports" | "feedback" | "blocked" | "user-log" | "admin-log" | "reviews";
+type AdminTab = "moderation" | "review" | "categories" | "complaints" | "message-reports" | "feedback" | "blocked" | "user-log" | "admin-log" | "reviews";
 /** Кожна вкладка має власну адресу, щоб на неї можна було посилатися. */
 const ADMIN_TABS: { id: AdminTab; label: string; path: string }[] = [
   { id: "moderation", label: "Модерація", path: "/admin" },
+  { id: "review", label: "Черга перевірки", path: "/admin/review" },
   { id: "categories", label: "Категорії", path: "/admin/categories" },
   { id: "complaints", label: "Скарги", path: "/admin/complaints" },
   { id: "message-reports", label: "Скарги на чат", path: "/admin/message-reports" },
@@ -2160,6 +2175,7 @@ function AdminPage({ user, authChecked, onError, onNotice, onCategoriesChanged }
         <AdminCategoriesPanel onError={onError} onNotice={onNotice} onCategoriesChanged={onCategoriesChanged} />
         <CategorySuggestionsPanel onError={onError} onNotice={onNotice} onCategoriesChanged={onCategoriesChanged} />
       </>)}
+      {tab === "review" && <ReviewQueuePanel onError={onError} onNotice={onNotice} />}
       {tab === "complaints" && <ComplaintsPanel onError={onError} onNotice={onNotice} />}
       {tab === "message-reports" && <MessageReportsPanel onError={onError} onNotice={onNotice} />}
       {tab === "feedback" && <FeedbackAdminPanel onError={onError} onNotice={onNotice} />}

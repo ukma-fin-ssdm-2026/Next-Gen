@@ -1,0 +1,240 @@
+"""Рушій авто-модерації оголошень (FR-021): чисті функції без БД і HTTP.
+
+Рушій нічого не видаляє й не блокує: він лише повертає `ModerationVerdict`.
+Якщо вердикт «підозріле», сервіс переводить оголошення в `PENDING_REVIEW`, і
+рішення приймає адміністратор. Перевірки дублікатів і частоти потребують
+сховища, тому живуть у `ListingService`, але використовують типи звідси.
+"""
+
+import hashlib
+import re
+import unicodedata
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from src.domain.auto_moderation_rules import (
+    DEFAULT_ALLOWED_HOSTS,
+    LATIN_TO_CYRILLIC,
+    PHRASE_GAP,
+    STOP_RULES,
+    StopRule,
+)
+
+REVIEW_REASON_MAX_LENGTH = 500
+# Серія з ≥5 окремих літер («н а р к о т и к и») склеюється в одне слово.
+_SPACED_RUN_MIN = 5
+# Текст коротший за цей поріг не перевіряється на дублікати (шум).
+_FINGERPRINT_MIN_LENGTH = 20
+_CAPS_MIN_LETTERS = 30
+_CAPS_RATIO = 0.8
+
+_APOSTROPHES = str.maketrans("", "", "'’ʼ`")
+_TOKEN = re.compile(r"[^\W\d_]+", re.UNICODE)
+_URL = re.compile(
+    r"(?:https?://|www\.)\S+"
+    r"|\b(?:t\.me|telegram\.me|wa\.me|instagram\.com|viber\.com)/\S*"
+    r"|\b[a-z0-9][a-z0-9-]*\.(?:com|net|org|ua|me|io|xyz|ru|info|app|shop|site|"
+    r"online|store|link|cc|top|club)\b(?:/\S*)?",
+    re.IGNORECASE,
+)
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+_HANDLE = re.compile(r"(?<![\w@])@[a-z][a-z0-9_]{4,31}\b", re.IGNORECASE)
+_PHONE_CANDIDATE = re.compile(r"\+?\d[\d\s().-]{7,}\d")
+_REPEATED = re.compile(r"(.)\1{7,}")
+
+
+@dataclass(frozen=True)
+class ModerationFinding:
+    """Одна причина, чому оголошення затримано."""
+
+    code: str
+    label: str
+    detail: str = ""
+
+    def text(self) -> str:
+        return f"{self.label}: {self.detail}" if self.detail else self.label
+
+
+@dataclass(frozen=True)
+class ModerationVerdict:
+    """Результат авто-перевірки: порожній список знахідок означає «чисто»."""
+
+    findings: tuple[ModerationFinding, ...] = ()
+
+    @property
+    def flagged(self) -> bool:
+        return bool(self.findings)
+
+    def reason_text(self) -> str | None:
+        """Текст для адміністратора; обрізається до межі поля БД."""
+        if not self.findings:
+            return None
+        text = "; ".join(item.text() for item in self.findings)
+        return text[:REVIEW_REASON_MAX_LENGTH]
+
+    def merged(self, extra: Iterable[ModerationFinding]) -> "ModerationVerdict":
+        return ModerationVerdict(self.findings + tuple(extra))
+
+
+def _fold_token(token: str) -> str:
+    """Зводить латиницю-двійник у змішаному за письмом слові до кирилиці."""
+    has_cyrillic = any("а" <= ch <= "я" or ch in "іїєґ" for ch in token)
+    if not has_cyrillic:
+        return token
+    return "".join(LATIN_TO_CYRILLIC.get(ch, ch) for ch in token)
+
+
+def tokenize(text: str) -> list[str]:
+    """Нижній регістр, без апострофів, ё→е, склеєні «розрядкою» слова."""
+    normalized = unicodedata.normalize("NFKC", text).lower()
+    normalized = normalized.replace("ё", "е").translate(_APOSTROPHES)
+    raw = [_fold_token(item) for item in _TOKEN.findall(normalized)]
+    tokens: list[str] = []
+    run: list[str] = []
+
+    def flush() -> None:
+        if len(run) >= _SPACED_RUN_MIN:
+            tokens.append("".join(run))
+        else:
+            tokens.extend(run)
+        run.clear()
+
+    for item in raw:
+        if len(item) == 1:
+            run.append(item)
+            continue
+        flush()
+        tokens.append(item)
+    flush()
+    return tokens
+
+
+def _element_matches(element: str, token: str) -> bool:
+    if element.startswith("="):
+        return token == element[1:]
+    return token.startswith(element)
+
+
+def _phrase_at(phrase: tuple[str, ...], tokens: list[str], start: int) -> str | None:
+    """Повертає знайдений фрагмент, якщо фраза починається на позиції `start`."""
+    if not _element_matches(phrase[0], tokens[start]):
+        return None
+    matched = [tokens[start]]
+    position = start
+    for element in phrase[1:]:
+        found = None
+        limit = min(len(tokens), position + 2 + PHRASE_GAP)
+        for index in range(position + 1, limit):
+            if _element_matches(element, tokens[index]):
+                found = index
+                break
+        if found is None:
+            return None
+        matched.append(tokens[found])
+        position = found
+    return " ".join(matched)
+
+
+def find_stop_words(
+    text: str, rules: tuple[StopRule, ...] = STOP_RULES
+) -> list[ModerationFinding]:
+    """Знаходить заборонені слова й фрази; по одній знахідці на групу правил."""
+    tokens = tokenize(text)
+    findings: list[ModerationFinding] = []
+    for rule in rules:
+        hit = None
+        for phrase in rule.phrases:
+            for start in range(len(tokens)):
+                hit = _phrase_at(phrase, tokens, start)
+                if hit:
+                    break
+            if hit:
+                break
+        if hit:
+            findings.append(
+                ModerationFinding(f"stop_word:{rule.code}", rule.label, f"«{hit}»")
+            )
+    return findings
+
+
+def _is_allowed_host(match: str, allowed_hosts: tuple[str, ...]) -> bool:
+    lowered = match.lower()
+    return any(host in lowered for host in allowed_hosts)
+
+
+def _phone_numbers(text: str) -> list[str]:
+    """Телефони у форматах 0XX…, 380XX…, +380XX… з будь-якими розділювачами."""
+    found = []
+    for candidate in _PHONE_CANDIDATE.findall(text):
+        digits = re.sub(r"\D", "", candidate)
+        if re.fullmatch(r"(?:380|0)\d{9}", digits):
+            found.append(candidate.strip())
+    return found
+
+
+def find_spam(
+    text: str, allowed_hosts: tuple[str, ...] = DEFAULT_ALLOWED_HOSTS
+) -> list[ModerationFinding]:
+    """Посилання, контакти в тексті, довгі повтори й «крик» великими літерами."""
+    findings: list[ModerationFinding] = []
+    links = [
+        item
+        for item in _URL.findall(text)
+        if not _is_allowed_host(item, allowed_hosts) and "@" not in item
+    ]
+    if links:
+        findings.append(
+            ModerationFinding("spam:link", "Спам: зовнішнє посилання", links[0][:60])
+        )
+    # Контакт у тексті обходить FR-010/SEC-002: анонім побачив би його без входу.
+    contacts = _phone_numbers(text) + _EMAIL.findall(text) + _HANDLE.findall(text)
+    if contacts:
+        findings.append(
+            ModerationFinding(
+                "spam:contact",
+                "Контакт у тексті (має бути в полі контакту)",
+                contacts[0][:40],
+            )
+        )
+    if _REPEATED.search(text):
+        findings.append(
+            ModerationFinding("spam:repeat", "Спам: довгі повтори символів")
+        )
+    letters = [ch for ch in text if ch.isalpha()]
+    if len(letters) >= _CAPS_MIN_LETTERS:
+        upper = sum(1 for ch in letters if ch.isupper())
+        if upper / len(letters) >= _CAPS_RATIO:
+            findings.append(
+                ModerationFinding("spam:caps", "Спам: текст великими літерами")
+            )
+    return findings
+
+
+def content_fingerprint(title: str, description: str) -> str | None:
+    """Відбиток змісту для пошуку дублікатів; None для надто короткого тексту."""
+    joined = "".join(tokenize(f"{title} {description}"))
+    if len(joined) < _FINGERPRINT_MIN_LENGTH:
+        return None
+    return hashlib.sha256(joined.encode("utf-8")).hexdigest()
+
+
+def evaluate_text(
+    title: str,
+    description: str,
+    allowed_hosts: tuple[str, ...] = DEFAULT_ALLOWED_HOSTS,
+) -> ModerationVerdict:
+    """Правила, що працюють лише з текстом (без сховища): стоп-слова й спам."""
+    text = f"{title}\n{description}"
+    findings = find_stop_words(text) + find_spam(text, allowed_hosts)
+    return ModerationVerdict(tuple(findings))
+
+
+DUPLICATE_FINDING = ModerationFinding(
+    "duplicate", "Дублікат: такий самий текст уже є в іншому оголошенні"
+)
+
+
+def rate_limit_finding(limit: int) -> ModerationFinding:
+    return ModerationFinding(
+        "rate_limit", "Забагато оголошень за годину", f"понад {limit}"
+    )

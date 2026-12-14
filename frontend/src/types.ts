@@ -48,6 +48,22 @@ export interface Listing {
   created_at: string;
   updated_at: string;
   seller_rating?: SellerRatingSummary;
+  /** Лише в кабінеті автора: «на перевірці» або причина відхилення модератором. */
+  moderation_note?: string | null;
+}
+
+/** Оголошення в черзі авто-модерації (адмін-панель). */
+export interface PendingListing {
+  id: string;
+  title: string;
+  description: string;
+  price: number;
+  category_id: string;
+  user_id: string;
+  /** Що саме спрацювало в авто-модерації. */
+  review_reason: string | null;
+  images: ListingImage[];
+  created_at: string;
 }
 
 export interface ListingWithContact extends Listing {
@@ -161,7 +177,7 @@ export interface ModerationAction {
   listing_id: string | null;
   target_user_id: string | null;
   moderator_id: string;
-  action_type: "WITHDRAW_LISTING" | "BLOCK_USER" | "UNBLOCK_USER";
+  action_type: "WITHDRAW_LISTING" | "APPROVE_LISTING" | "REJECT_LISTING" | "BLOCK_USER" | "UNBLOCK_USER";
   reason: string;
   created_at: string;
 }

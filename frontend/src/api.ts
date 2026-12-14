@@ -19,6 +19,7 @@ import type {
   ListingUpdatePayload,
   ListingWithContact,
   ModerationAction,
+  PendingListing,
   AdminSellerReview,
   ChatConversationPage,
   ChatMessage,
@@ -255,6 +256,27 @@ export function unlinkTelegram(): Promise<NotificationSettings> {
 
 export function moderateListing(listingId: string, reason: string): Promise<void> {
   return apiFetch<void>(`/admin/listings/${segment(listingId)}/withdraw`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+/** Черга авто-модерації: найстаріші першими; `total` — повна кількість у черзі. */
+export async function getPendingListings(skip = 0, limit = 100): Promise<{ items: PendingListing[]; total: number }> {
+  const response = await apiFetchWithHeaders<PendingListing[]>(`/admin/listings/pending?skip=${skip}&limit=${limit}`);
+  const total = Number(response.headers.get("X-Total-Count"));
+  return { items: response.data, total: Number.isFinite(total) && total >= 0 ? total : response.data.length };
+}
+
+export function approveListing(listingId: string, reason?: string): Promise<ModerationAction> {
+  return apiFetch<ModerationAction>(`/admin/listings/${segment(listingId)}/approve`, {
+    method: "POST",
+    body: JSON.stringify(reason ? { reason } : {}),
+  });
+}
+
+export function rejectListing(listingId: string, reason: string): Promise<ModerationAction> {
+  return apiFetch<ModerationAction>(`/admin/listings/${segment(listingId)}/reject`, {
     method: "POST",
     body: JSON.stringify({ reason }),
   });

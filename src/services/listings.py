@@ -1,11 +1,13 @@
 """Listing Service: каталог, пошук, створення, історія та зміна власних оголошень."""
 
+import logging
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
+from src.domain.auto_moderation import ModerationVerdict
 from src.domain.category_suggestions import CategorySuggestionStatus
 from src.domain.exceptions import (
     InvalidCategoryError,
@@ -23,7 +25,7 @@ from src.domain.listings import (
     ListingStatus,
     utc_now,
 )
-from src.domain.users import CurrentUser, User
+from src.domain.users import CurrentUser, User, UserRole
 from src.repositories.favorites import FavoriteRepository
 from src.repositories.image_storage import ImageStorage, InMemoryImageStorage
 from src.repositories.listings import (
@@ -34,7 +36,14 @@ from src.repositories.listings import (
 )
 
 if TYPE_CHECKING:
+    from src.services.auto_moderation import AutoModerationPolicy
     from src.services.category_suggestions import CategorySuggestionService
+
+logger = logging.getLogger(__name__)
+
+PENDING_REVIEW_NOTE = (
+    "Оголошення перевіряє модератор. Воно з'явиться в каталозі після схвалення."
+)
 
 
 class ListingService:
@@ -47,7 +56,13 @@ class ListingService:
         favorites: FavoriteRepository | None = None,
         category_validator: Callable[[UUID], bool] | None = None,
         category_suggestion_service: "CategorySuggestionService | None" = None,
+        auto_moderation: "AutoModerationPolicy | None" = None,
+        on_held_for_review: Callable[[Listing], None] | None = None,
     ) -> None:
+        # Без політики авто-модерація вимкнена (прототипні й юніт-тести).
+        # `on_held_for_review` повідомляє адміністраторів про оголошення в черзі.
+        self._auto_moderation = auto_moderation
+        self._on_held_for_review = on_held_for_review
         self._repository = repository
         self._favorites = favorites
         self._category_validator = category_validator
@@ -173,6 +188,7 @@ class ListingService:
             actor_id=actor_id,
         )
 
+        verdict = self._screen(actor_id, owner_id, title, description, check_rate=True)
         listing_id = uuid4()
         images = self._image_storage.save_images(
             listing_id,
@@ -190,7 +206,12 @@ class ListingService:
                 contact=contact,
                 user_id=owner_id,
                 condition=condition,
-                status=ListingStatus.ACTIVE,
+                status=(
+                    ListingStatus.PENDING_REVIEW
+                    if verdict.flagged
+                    else ListingStatus.ACTIVE
+                ),
+                review_reason=verdict.reason_text(),
                 images=images,
                 suggested_category_id=None,
             )
@@ -200,11 +221,12 @@ class ListingService:
                     actor_id=actor_id,
                     suggested_category_name=suggested_category_name,
                 )
-                return saved
-
-            with self._listing_lock:
-                self._validate_target_category(target_category_id)
-                return self._repository.add(listing)
+            else:
+                with self._listing_lock:
+                    self._validate_target_category(target_category_id)
+                    saved = self._repository.add(listing)
+            self._announce_if_held(saved)
+            return saved
         except Exception:
             self._cleanup_failed_creation(images, suggestion_id)
             raise
@@ -317,7 +339,69 @@ class ListingService:
             if new_images is not None:
                 listing.images = new_images
             listing.updated_at = self._next_timestamp(listing.updated_at)
-            return self._repository.save(replace(listing))
+            held = self._hold_if_edit_flagged(
+                listing,
+                actor_id,
+                text_changed=title is not None or description is not None,
+            )
+            saved = self._repository.save(replace(listing))
+        if held:
+            self._announce_if_held(saved)
+        return saved
+
+    def _hold_if_edit_flagged(
+        self,
+        listing: Listing,
+        actor_id: UUID | CurrentUser | User | None,
+        text_changed: bool,
+    ) -> bool:
+        """Активне оголошення після правки тексту повертається на перевірку."""
+        if not text_changed or listing.status != ListingStatus.ACTIVE:
+            return False
+        verdict = self._screen(
+            actor_id,
+            listing.user_id,
+            listing.title,
+            listing.description,
+            listing_id=listing.id,
+        )
+        if not verdict.flagged:
+            return False
+        listing.status = ListingStatus.PENDING_REVIEW
+        listing.review_reason = verdict.reason_text()
+        return True
+
+    def _screen(
+        self,
+        actor_id: UUID | CurrentUser | User | None,
+        owner_id: UUID,
+        title: str,
+        description: str,
+        listing_id: UUID | None = None,
+        check_rate: bool = False,
+    ) -> ModerationVerdict:
+        """Авто-перевірка тексту; адміністратори й вимкнена політика її обходять."""
+        if self._auto_moderation is None:
+            return ModerationVerdict()
+        if (
+            isinstance(actor_id, (CurrentUser, User))
+            and actor_id.role == UserRole.ADMIN
+        ):
+            return ModerationVerdict()
+        return self._auto_moderation.evaluate(
+            title, description, owner_id, listing_id=listing_id, check_rate=check_rate
+        )
+
+    def _announce_if_held(self, listing: Listing) -> None:
+        """Повідомляє адміністраторів про нове оголошення в черзі (best-effort)."""
+        if listing.status != ListingStatus.PENDING_REVIEW:
+            return
+        if self._on_held_for_review is None:
+            return
+        try:
+            self._on_held_for_review(listing)
+        except Exception:  # noqa: BLE001 - сповіщення не має ламати створення
+            logger.exception("Не вдалося сповістити про оголошення в черзі")
 
     def delete(
         self, listing_id: UUID, actor_id: UUID | CurrentUser | User | None

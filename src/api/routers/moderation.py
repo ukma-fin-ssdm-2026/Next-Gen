@@ -7,7 +7,7 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from src.api.deps import (
     get_moderation_service,
@@ -16,9 +16,13 @@ from src.api.deps import (
 )
 from src.api.schemas.listings import ApiValidationErrorResponse, ErrorResponse
 from src.api.schemas.support import BlockedUserResponse
+from src.api.schemas.listings import ListingImageResponse
 from src.api.schemas.moderation import (
     ModerationActionResponse,
+    ModerationApproveRequest,
+    ModerationRejectRequest,
     ModerationWithdrawRequest,
+    PendingListingResponse,
     UserEmailModerationRequest,
     UserModerationRequest,
 )
@@ -29,6 +33,7 @@ from src.domain.exceptions import (
     ModerationForbiddenError,
     UserNotFoundError,
 )
+from src.domain.listings import Listing
 from src.domain.moderation import ModerationAction
 from src.domain.users import CurrentUser, UserRole
 from src.services.moderation import ModerationService
@@ -93,6 +98,140 @@ def withdraw_listing(
 ) -> ModerationActionResponse:
     try:
         action = service.withdraw_listing(moderator, listing_id, request.reason)
+    except ModerationForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except ListingNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except InvalidModerationReasonError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=[
+                {"loc": ["body", "reason"], "msg": str(exc), "type": "value_error"}
+            ],
+        )
+    return _action_response(action)
+
+
+def _pending_response(listing: Listing) -> PendingListingResponse:
+    return PendingListingResponse(
+        id=listing.id,
+        title=listing.title,
+        description=listing.description,
+        price=listing.price,
+        category_id=listing.category_id,
+        user_id=listing.user_id,
+        review_reason=listing.review_reason,
+        images=[
+            ListingImageResponse(
+                image_id=image.image_id,
+                image_url=image.image_url,
+                thumbnail_url=image.thumbnail_url,
+                display_order=image.display_order,
+                width=image.width,
+                height=image.height,
+                thumbnail_width=image.thumbnail_width,
+                thumbnail_height=image.thumbnail_height,
+            )
+            for image in listing.images
+        ],
+        created_at=listing.created_at,
+    )
+
+
+_REVIEW_ERRORS = {
+    401: {"model": ErrorResponse, "description": "Немає валідної сесії"},
+    403: {
+        "model": ErrorResponse,
+        "description": "Немає ролі ADMIN або обліковий запис заблоковано",
+    },
+    404: {
+        "model": ErrorResponse,
+        "description": "Оголошення не існує або не очікує перевірки",
+    },
+    422: {"model": ApiValidationErrorResponse, "description": "Validation Error"},
+}
+
+
+@router.get(
+    "/listings/pending",
+    response_model=list[PendingListingResponse],
+    summary="Черга авто-модерації: оголошення на перевірці",
+    description=(
+        "Оголошення, які авто-модерація затримала (стоп-слова, спам, дублікат, "
+        "ліміт за годину), найстаріші першими (FR-021). У відповіді є причина "
+        "затримки. Загальна кількість — у заголовку `X-Total-Count`."
+    ),
+    responses={code: _REVIEW_ERRORS[code] for code in (401, 403, 422)},
+)
+def list_pending_listings(
+    response: Response,
+    skip: int = Query(0, ge=0, description="Скільки оголошень пропустити"),
+    limit: int = Query(20, ge=1, le=100, description="Розмір сторінки"),
+    moderator: CurrentUser = Depends(require_moderator),
+    service: ModerationService = Depends(get_moderation_service),
+) -> list[PendingListingResponse]:
+    items, total = service.list_pending(moderator, skip=skip, limit=limit)
+    response.headers["X-Total-Count"] = str(total)
+    return [_pending_response(item) for item in items]
+
+
+@router.post(
+    "/listings/{listing_id}/approve",
+    response_model=ModerationActionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Схвалити оголошення з черги авто-модерації",
+    description=(
+        "Адміністратор публікує оголошення зі статусу PENDING_REVIEW (FR-021). "
+        "Воно стає ACTIVE і з'являється в каталозі, у журналі модерації "
+        "створюється запис APPROVE_LISTING, автор отримує сповіщення в Telegram."
+    ),
+    responses={code: _REVIEW_ERRORS[code] for code in (401, 403, 404, 422)},
+)
+def approve_listing(
+    listing_id: UUID,
+    request: ModerationApproveRequest | None = None,
+    moderator: CurrentUser = Depends(require_moderator),
+    service: ModerationService = Depends(get_moderation_service),
+) -> ModerationActionResponse:
+    try:
+        action = service.approve_listing(
+            moderator, listing_id, request.reason if request else None
+        )
+    except ModerationForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except ListingNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except InvalidModerationReasonError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=[
+                {"loc": ["body", "reason"], "msg": str(exc), "type": "value_error"}
+            ],
+        )
+    return _action_response(action)
+
+
+@router.post(
+    "/listings/{listing_id}/reject",
+    response_model=ModerationActionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Відхилити оголошення з черги авто-модерації",
+    description=(
+        "Адміністратор відхиляє оголошення зі статусу PENDING_REVIEW з обов'язковою "
+        "причиною (FR-021). Воно переходить у REMOVED_BY_MODERATOR, лишається в "
+        "історії автора з причиною, а в журналі модерації створюється запис "
+        "REJECT_LISTING. Фізичного видалення немає."
+    ),
+    responses={code: _REVIEW_ERRORS[code] for code in (401, 403, 404, 422)},
+)
+def reject_listing(
+    listing_id: UUID,
+    request: ModerationRejectRequest,
+    moderator: CurrentUser = Depends(require_moderator),
+    service: ModerationService = Depends(get_moderation_service),
+) -> ModerationActionResponse:
+    try:
+        action = service.reject_listing(moderator, listing_id, request.reason)
     except ModerationForbiddenError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
     except ListingNotFoundError as exc:

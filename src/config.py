@@ -168,6 +168,9 @@ class NotificationSettings:
     telegram_bot_username: str = ""
     telegram_webhook_secret: str = ""
     min_interval_seconds: int = 600
+    # Мінімальний інтервал між однотипними сповіщеннями адміністраторів у Telegram
+    # (оголошення в черзі, скарги), щоб потік скарг не засипав їх.
+    admin_alert_interval_seconds: int = 60
     app_url: str = "http://localhost:5173"
     # Лише локально: обидва канали «підключені», а відправки пишуться в лог.
     dev_fake: bool = False
@@ -220,7 +223,46 @@ class NotificationSettings:
             .lstrip("@"),
             telegram_webhook_secret=os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip(),
             min_interval_seconds=_int("NOTIFY_MIN_INTERVAL_SECONDS", 600, 0),
+            admin_alert_interval_seconds=_int("ADMIN_ALERT_INTERVAL_SECONDS", 60, 0),
             app_url=os.getenv("FRONTEND_URL", "http://localhost:5173")
             .strip()
             .rstrip("/"),
+        )
+
+
+@dataclass(frozen=True)
+class AutoModerationSettings:
+    """Налаштування авто-модерації оголошень (FR-023).
+
+    Вимкнення (`AUTO_MODERATION_ENABLED=false`) повертає стару поведінку:
+    нові оголошення одразу публікуються. Це аварійний вимикач на випадок
+    хибних спрацювань.
+    """
+
+    enabled: bool = True
+    max_listings_per_hour: int = 10
+    allowed_hosts: tuple[str, ...] = ()
+
+    @classmethod
+    def from_env(cls) -> "AutoModerationSettings":
+        enabled = os.getenv("AUTO_MODERATION_ENABLED", "true").strip().casefold()
+        if enabled not in {"1", "true", "yes", "0", "false", "no"}:
+            raise ConfigurationError("AUTO_MODERATION_ENABLED має бути true або false")
+        raw = os.getenv("AUTO_MODERATION_MAX_LISTINGS_PER_HOUR", "10").strip()
+        try:
+            limit = int(raw)
+        except ValueError:
+            raise ConfigurationError(
+                "AUTO_MODERATION_MAX_LISTINGS_PER_HOUR має бути цілим числом"
+            ) from None
+        if limit < 1:
+            raise ConfigurationError(
+                "AUTO_MODERATION_MAX_LISTINGS_PER_HOUR має бути не менше 1"
+            )
+        # Посилання на власний сайт не вважається спамом.
+        host = urlparse(os.getenv("FRONTEND_URL", "").strip()).hostname
+        return cls(
+            enabled=enabled in {"1", "true", "yes"},
+            max_listings_per_hour=limit,
+            allowed_hosts=(host,) if host else (),
         )

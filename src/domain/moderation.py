@@ -16,10 +16,19 @@ class ModerationActionType(str, Enum):
     """Типи дій модерації над оголошенням, користувачем і пропозицією категорії."""
 
     WITHDRAW_LISTING = "WITHDRAW_LISTING"
+    APPROVE_LISTING = "APPROVE_LISTING"
+    REJECT_LISTING = "REJECT_LISTING"
     BLOCK_USER = "BLOCK_USER"
     UNBLOCK_USER = "UNBLOCK_USER"
     APPROVE_CATEGORY = "APPROVE_CATEGORY"
     REJECT_CATEGORY = "REJECT_CATEGORY"
+
+
+LISTING_ACTION_TYPES = (
+    ModerationActionType.WITHDRAW_LISTING,
+    ModerationActionType.APPROVE_LISTING,
+    ModerationActionType.REJECT_LISTING,
+)
 
 
 def normalize_moderation_reason(reason: str) -> str:
@@ -41,7 +50,8 @@ class ModerationAction:
     """Аудит-запис: хто, що, над яким об'єктом, чому і коли.
 
     `frozen=True`: після створення запис не змінюється (історія модерації).
-    Для `WITHDRAW_LISTING` обов'язковий `listing_id`, для `BLOCK_USER` та
+    Для `WITHDRAW_LISTING`, `APPROVE_LISTING` та `REJECT_LISTING` обов'язковий
+    `listing_id`, для `BLOCK_USER` та
     `UNBLOCK_USER` — `target_user_id`, для `APPROVE_CATEGORY` та
     `REJECT_CATEGORY` — `suggestion_id`.
     """
@@ -57,7 +67,7 @@ class ModerationAction:
 
     def __post_init__(self) -> None:
         normalize_moderation_reason(self.reason)
-        if self.action_type == ModerationActionType.WITHDRAW_LISTING:
+        if self.action_type in LISTING_ACTION_TYPES:
             valid = (
                 self.listing_id is not None
                 and self.target_user_id is None

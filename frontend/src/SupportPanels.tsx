@@ -3,12 +3,15 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Pagination, usePaged } from "./Pagination";
 import {
   ApiError,
+  approveListing,
   blockUser,
   getActivityLog,
   getBlockedUsers,
   getComplaints,
   getFeedback,
   getMessageReports,
+  getPendingListings,
+  rejectListing,
   reportChatMessage,
   resolveComplaint,
   resolveMessageReport,
@@ -27,6 +30,7 @@ import type {
   LogEntry,
   MessageReport,
   MessageReportReason,
+  PendingListing,
 } from "./types";
 
 function describe(error: unknown): string {
@@ -75,6 +79,8 @@ const ACTION_LABELS: Record<string, string> = {
   FEEDBACK_RESOLVED: "Опрацював звернення",
   PROFILE_UPDATED: "Оновив профіль",
   WITHDRAW_LISTING: "Зняв оголошення (модерація)",
+  APPROVE_LISTING: "Схвалив оголошення з черги",
+  REJECT_LISTING: "Відхилив оголошення з черги",
   BLOCK_USER: "Заблокував користувача",
   UNBLOCK_USER: "Розблокував користувача",
   APPROVE_CATEGORY: "Схвалив категорію",
@@ -271,6 +277,89 @@ export function ComplaintsPanel({ onError, onNotice }: { onError: (m: string) =>
         ))}
       </ul>
       <Pagination page={paged.page} totalPages={paged.totalPages} onChange={paged.setPage} />
+    </section>
+  );
+}
+
+const REVIEW_PAGE_SIZE = 100;
+
+/** Черга авто-модерації (FR-021): оголошення, затримані стоп-словами, спамом, дублікатом чи лімітом. */
+export function ReviewQueuePanel({ onError, onNotice }: { onError: (m: string) => void; onNotice: (m: string) => void }) {
+  const [items, setItems] = useState<PendingListing[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [rejecting, setRejecting] = useState<string | null>(null);
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const page = await getPendingListings(0, REVIEW_PAGE_SIZE);
+      setItems(page.items);
+      setTotal(page.total);
+    } catch (requestError) {
+      setItems([]);
+      onError(describe(requestError));
+    }
+  }, [onError]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function decide(item: PendingListing, action: "approve" | "reject") {
+    const reason = (reasons[item.id] ?? "").trim();
+    if (action === "reject" && reason.length < 5) { onError("Вкажіть причину відхилення (щонайменше 5 символів): її побачить автор"); return; }
+    setBusyId(item.id);
+    try {
+      if (action === "approve") await approveListing(item.id);
+      else await rejectListing(item.id, reason);
+      onNotice(action === "approve" ? "Оголошення схвалено й опубліковано" : "Оголошення відхилено");
+      setRejecting(null);
+      await load();
+    } catch (requestError) {
+      onError(describe(requestError));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <section className="form-block">
+      <div className="form-block-head"><div><h2>Черга перевірки</h2><p className="form-hint">Нові й змінені оголошення, які авто-модерація затримала. Доки ви не схвалите, їх не бачить ніхто, крім автора. Спрацьовування можуть бути хибними, тож перегляньте текст і фото.</p></div></div>
+      {items === null && <p className="form-hint">Завантажуємо…</p>}
+      {items?.length === 0 && <p className="form-hint">Черга порожня: усе перевірено.</p>}
+      {total > (items?.length ?? 0) && <p className="form-hint">Показано {items?.length} із {total} найстаріших оголошень.</p>}
+      <ul className="suggestion-list review-queue">
+        {items?.map((item) => (
+          <li key={item.id}>
+            <div className="suggestion-head">
+              <strong>{item.title}</strong>
+              <span className="status-chip status-PENDING_REVIEW">{item.price.toLocaleString("uk-UA")} грн</span>
+            </div>
+            <p className="review-reason"><b>Чому затримано:</b> {item.review_reason ?? "не вказано"}</p>
+            <p className="log-details">{item.description}</p>
+            {item.images.length > 0 && (
+              <div className="review-photos">
+                {[...item.images].sort((a, b) => a.display_order - b.display_order).map((image) => (
+                  <a key={image.image_id} href={image.image_url} target="_blank" rel="noreferrer"><img src={image.thumbnail_url ?? image.image_url} alt="" loading="lazy" /></a>
+                ))}
+              </div>
+            )}
+            <p className="form-hint">Автор: <Link to={`/sellers/${item.user_id}`}>профіль</Link> · подано {formatDateTime(item.created_at)}</p>
+            {rejecting === item.id ? (
+              <>
+                <label><span>Причина відхилення <small>її побачить автор, 5–500 символів</small></span><textarea value={reasons[item.id] ?? ""} maxLength={500} rows={3} onChange={(event) => setReasons((current) => ({ ...current, [item.id]: event.target.value }))} /></label>
+                <div className="form-actions">
+                  <button className="button button-danger" type="button" disabled={busyId === item.id} onClick={() => void decide(item, "reject")}>Відхилити</button>
+                  <button className="button button-text" type="button" onClick={() => setRejecting(null)}>Скасувати</button>
+                </div>
+              </>
+            ) : (
+              <div className="form-actions">
+                <button className="button button-primary" type="button" disabled={busyId === item.id} onClick={() => void decide(item, "approve")}>Схвалити</button>
+                <button className="button button-light" type="button" disabled={busyId === item.id} onClick={() => setRejecting(item.id)}>Відхилити…</button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -509,7 +598,7 @@ type LogGroup = "listings" | "favorites" | "profile" | "complaints" | "feedback"
 
 /** Логічні категорії записів журналу: до якої групи належить тип дії. */
 const LOG_GROUPS: { id: LogGroup; label: string; actions: string[] }[] = [
-  { id: "listings", label: "Оголошення", actions: ["LISTING_CREATED", "LISTING_UPDATED", "LISTING_WITHDRAWN", "WITHDRAW_LISTING"] },
+  { id: "listings", label: "Оголошення", actions: ["LISTING_CREATED", "LISTING_UPDATED", "LISTING_WITHDRAWN", "WITHDRAW_LISTING", "APPROVE_LISTING", "REJECT_LISTING"] },
   { id: "favorites", label: "Обране", actions: ["FAVORITE_ADDED", "FAVORITE_REMOVED"] },
   { id: "profile", label: "Профіль", actions: ["PROFILE_UPDATED"] },
   { id: "complaints", label: "Скарги", actions: ["COMPLAINT_SUBMITTED", "COMPLAINT_RESOLVED", "COMPLAINT_DISMISSED"] },

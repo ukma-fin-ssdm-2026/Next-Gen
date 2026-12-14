@@ -54,6 +54,13 @@ class PostgresUserRepository:
         )
         return [user_row_to_domain(r) for r in self._session.execute(stmt).scalars()]
 
+    def list_admins(self) -> list[User]:
+        """Повертає незаблокованих адміністраторів (для сповіщень, FR-023)."""
+        stmt = select(UserRow).where(
+            UserRow.role == "ADMIN", UserRow.is_blocked.is_(False)
+        )
+        return [user_row_to_domain(r) for r in self._session.execute(stmt).scalars()]
+
     def save(self, user: User) -> User:
         """Створює або оновлює локальний профіль.
 

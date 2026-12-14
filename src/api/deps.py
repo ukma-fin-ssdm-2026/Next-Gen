@@ -13,6 +13,7 @@ from fastapi import Cookie, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from src.config import (
+    AutoModerationSettings,
     ConfigurationError,
     EntraSettings,
     NotificationSettings,
@@ -21,6 +22,7 @@ from src.config import (
     get_review_min_count_to_display,
 )
 from src.domain.conversations import ChatSettings
+from src.domain.listings import Listing
 from src.domain.users import CurrentUser
 from src.integrations.entra import EntraOidcClient, MsalEntraOidcClient
 from src.integrations.dev_channels import DevEmailSender, DevTelegramSender
@@ -76,7 +78,8 @@ from src.services.feedback import FeedbackService
 from src.services.listings import ListingService
 from src.services.message_reports import MessageReportService
 from src.services.moderation import ModerationService
-from src.services.notifications import NotificationService
+from src.services.auto_moderation import AutoModerationPolicy
+from src.services.notifications import AlertNotifier, NotificationService
 from src.services.profile import ProfileService
 from src.services.seller_reviews import SellerReviewService
 from src.services.user_moderation import UserModerationService
@@ -269,13 +272,35 @@ def get_listing_service(
         listings=get_listing_repository(session),
         actions=get_moderation_repository(session),
     )
+    listings = get_listing_repository(session)
+    notifier = get_notification_service(session)
     return ListingService(
-        get_listing_repository(session),
+        listings,
         image_storage=image_storage,
         favorites=get_favorite_repository(session),
         category_validator=cat_service.is_valid_category_id,
         category_suggestion_service=cat_suggestion_service,
+        auto_moderation=AutoModerationPolicy(
+            listings, AutoModerationSettings.from_env()
+        ),
+        on_held_for_review=_held_listing_alert(listings, notifier),
     )
+
+
+def _held_listing_alert(listings, notifier: AlertNotifier) -> Callable[[Listing], None]:
+    """Сповіщення адміністраторам: оголошення затримано авто-модерацією (FR-021)."""
+
+    def alert(listing: Listing) -> None:
+        _, queued = listings.list_pending_review(0, 1)
+        notifier.notify_admins(
+            "listing_review",
+            f"🕵️ Оголошення «{listing.title}» чекає перевірки: "
+            f"{listing.review_reason}. У черзі: {queued}.",
+            "/admin/review",
+            "Відкрити чергу перевірки",
+        )
+
+    return alert
 
 
 def get_favorite_service(
@@ -304,6 +329,7 @@ def get_moderation_service(
         get_listing_repository(session),
         get_favorite_repository(session),
         get_moderation_repository(session),
+        notifier=get_notification_service(session),
     )
 
 
@@ -493,6 +519,7 @@ def get_message_report_service(session: DbSession = None) -> MessageReportServic
         get_message_report_repository(session),
         get_conversation_repository(session),
         get_user_repository(session),
+        notifier=get_notification_service(session),
     )
 
 
@@ -503,6 +530,7 @@ def get_complaint_service(session: DbSession = None) -> ComplaintService:
         get_listing_repository(session),
         get_user_repository(session),
         get_activity_service(session),
+        notifier=get_notification_service(session),
     )
 
 

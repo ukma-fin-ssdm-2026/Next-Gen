@@ -1,5 +1,6 @@
 """Скарги на оголошення та їх розгляд адміністратором (FR-016)."""
 
+import logging
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -26,6 +27,18 @@ from src.repositories.listings import ListingRepository
 from src.repositories.support import ComplaintRepository
 from src.repositories.users import UserRepository
 from src.services.activity import ActivityLogService
+from src.services.notifications import AlertNotifier
+
+logger = logging.getLogger(__name__)
+
+REASON_LABELS = {
+    ComplaintReason.SPAM: "спам",
+    ComplaintReason.FRAUD: "шахрайство",
+    ComplaintReason.PROHIBITED: "заборонений товар",
+    ComplaintReason.INAPPROPRIATE: "неприйнятний вміст",
+    ComplaintReason.WRONG_CATEGORY: "хибна категорія",
+    ComplaintReason.OTHER: "інше",
+}
 
 
 @dataclass(frozen=True)
@@ -47,7 +60,9 @@ class ComplaintService:
         listings: ListingRepository,
         users: UserRepository,
         activity: ActivityLogService,
+        notifier: AlertNotifier | None = None,
     ) -> None:
+        self._notifier = notifier
         self._complaints = complaints
         self._listings = listings
         self._users = users
@@ -84,7 +99,25 @@ class ComplaintService:
             listing_id,
             f"Причина: {reason.value}",
         )
+        self._alert_admins(listing, reason)
         return complaint
+
+    def _alert_admins(self, listing: Listing, reason: ComplaintReason) -> None:
+        """Telegram-сповіщення адміністраторам про нову скаргу (best-effort)."""
+        if self._notifier is None:
+            return
+        try:
+            open_count = len(self._complaints.list_all(ComplaintStatus.OPEN))
+            self._notifier.notify_admins(
+                "complaint",
+                f"⚠️ Нова скарга на оголошення «{listing.title}» "
+                f"({REASON_LABELS.get(reason, reason.value)}). "
+                f"Відкритих скарг: {open_count}.",
+                "/admin/complaints",
+                "Відкрити скарги",
+            )
+        except Exception:  # noqa: BLE001 - сповіщення не має ламати подання скарги
+            logger.exception("Не вдалося сповістити адміністраторів про скаргу")
 
     def list_complaints(
         self, admin: CurrentUser | None, status: ComplaintStatus | None = None

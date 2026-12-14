@@ -1,5 +1,6 @@
 """PostgreSQL-адаптер репозиторію оголошень з транзакційним збереженням зображень."""
 
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import func, or_, select
@@ -12,6 +13,7 @@ from src.db.converters import (
 )
 from src.db.models import ListingImageRow, ListingRow
 from src.domain.listings import Listing, ListingSortOrder, ListingStatus
+from src.repositories.listings import LIVE_STATUSES
 
 
 class PostgresListingRepository:
@@ -105,6 +107,48 @@ class PostgresListingRepository:
             select(func.count()).select_from(ListingRow).where(*conditions)
         )
         return [], total
+
+    def list_pending_review(self, skip: int, limit: int) -> tuple[list[Listing], int]:
+        """Черга авто-модерації: найстаріші першими, із повною кількістю (FR-023)."""
+        pending = ListingRow.status == ListingStatus.PENDING_REVIEW.value
+        stmt = (
+            select(ListingRow, func.count().over())
+            .where(pending)
+            .order_by(ListingRow.created_at.asc(), ListingRow.listing_id)
+            .offset(skip)
+            .limit(limit)
+        )
+        rows = self._session.execute(stmt).all()
+        if rows:
+            return [listing_row_to_domain(row) for row, _ in rows], rows[0][1]
+        total = self._session.scalar(
+            select(func.count()).select_from(ListingRow).where(pending)
+        )
+        return [], total
+
+    def count_created_since(self, user_id: UUID, since: datetime) -> int:
+        stmt = (
+            select(func.count())
+            .select_from(ListingRow)
+            .where(ListingRow.user_id == user_id, ListingRow.created_at >= since)
+        )
+        return self._session.scalar(stmt) or 0
+
+    def find_duplicate(
+        self, fingerprint: str, exclude_id: UUID | None = None
+    ) -> Listing | None:
+        conditions = [
+            ListingRow.content_fingerprint == fingerprint,
+            ListingRow.status.in_([status.value for status in LIVE_STATUSES]),
+        ]
+        if exclude_id is not None:
+            conditions.append(ListingRow.listing_id != exclude_id)
+        row = (
+            self._session.execute(select(ListingRow).where(*conditions).limit(1))
+            .scalars()
+            .first()
+        )
+        return listing_row_to_domain(row) if row else None
 
     def list_by_owner(self, user_id: UUID) -> list[Listing]:
         stmt = (
