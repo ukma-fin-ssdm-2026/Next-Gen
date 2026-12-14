@@ -48,7 +48,6 @@ import { contactHref } from "./contactLinks";
 import { packContact, unpackContact } from "./contactFormat";
 import { phoneError } from "./phone";
 import { AcademyPhoto, HeroBuilding, HeroScene } from "./HeroArt";
-import { NaukmaLogo } from "./NaukmaLogo";
 import {
   ActivityLogPanel,
   BlockedNotice,
@@ -62,6 +61,7 @@ import {
 } from "./SupportPanels";
 import { AdminReviewsPanel, MyRatingCard, SellerRatingBlock } from "./SellerRating";
 import { ChatPage, ContactSellerDialog, MessageIcon, useUnreadCount } from "./Chat";
+import { PrivacyPage } from "./PrivacyPage";
 import { NotificationsPanel, TelegramConnect, TelegramContacts, useAccountContacts, useNotificationSettings } from "./Notifications";
 import { Pagination, usePaged } from "./Pagination";
 import type {
@@ -417,6 +417,7 @@ function App() {
             />
           }
         />
+        <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/feedback" element={<FeedbackPage user={user} authChecked={authChecked} loginHref={currentLoginUrl} onError={setError} onNotice={setNotice} />} />
         <Route path="/profile" element={<ProfilePage user={user} authChecked={authChecked} onUserChange={setUser} onError={setError} onNotice={setNotice} />} />
         <Route path="/admin/*" element={<AdminPage user={user} authChecked={authChecked} onError={setError} onNotice={setNotice} onCategoriesChanged={reloadCategories} />} />
@@ -2549,7 +2550,7 @@ function ListingImage({ listing, large = false }: { listing: Listing; large?: bo
 }
 
 function Footer() {
-  return <footer><Link className="brand footer-brand" to="/" aria-label="Барахолка НаУКМА, на головну"><span className="brand-mark">Б</span><span className="brand-divider" aria-hidden="true" /><NaukmaLogo className="naukma-logo" /></Link><p className="footer-note"><span>Проєкт створюється в рамках курсу SSDM 2026</span><span>Без платежів і доставки всередині сервісу</span><Link to="/feedback">Зворотний зв'язок</Link></p></footer>;
+  return <footer><Link className="brand footer-brand" to="/" aria-label="Барахолка НаУКМА, на головну"><span className="brand-mark">Б</span></Link><p className="footer-note"><span>Проєкт створено в рамках курсу SSDM 2026</span><span>Без платежів і доставки всередині сервісу</span><Link to="/feedback">Зворотний зв'язок</Link><Link to="/privacy">Конфіденційність</Link></p></footer>;
 }
 
 export default App;

@@ -271,6 +271,17 @@ class PostgresConversationRepository:
         )
         return self._session.scalar(stmt) or 0
 
+    def recent_sent(
+        self, sender_id: UUID, since: datetime, limit: int
+    ) -> list[tuple[UUID, str]]:
+        stmt = (
+            select(MessageRow.conversation_id, MessageRow.body)
+            .where(MessageRow.sender_id == sender_id, MessageRow.created_at >= since)
+            .order_by(MessageRow.created_at.desc(), MessageRow.message_id.desc())
+            .limit(limit)
+        )
+        return [(row[0], row[1]) for row in self._session.execute(stmt).all()]
+
     def count_conversations_started_since(self, user_id: UUID, since: datetime) -> int:
         stmt = (
             select(func.count(func.distinct(ConversationRow.conversation_id)))

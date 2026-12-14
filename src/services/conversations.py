@@ -188,6 +188,7 @@ class ConversationService:
         settings: ChatSettings | None = None,
         clock: Callable[[], datetime] = utc_now,
         notifier: "MessageNotifier | None" = None,
+        screener: "Callable[[Message], object] | None" = None,
     ) -> None:
         self._conversations = conversations
         self._listings = listings
@@ -196,6 +197,16 @@ class ConversationService:
         self._settings = settings or ChatSettings()
         self._clock = clock
         self._notifier = notifier
+        self._screener = screener
+
+    def _screen_message(self, message: Message) -> None:
+        """Авто-перевірка після збереження; збій не ламає надсилання (FR-024)."""
+        if self._screener is None:
+            return
+        try:
+            self._screener(message)
+        except Exception:  # noqa: BLE001 - перевірка другорядна
+            logger.exception("Авто-перевірка повідомлення не виконалась")
 
     def _notify_recipient(
         self, actor: CurrentUser | None, conversation: Conversation
@@ -248,6 +259,7 @@ class ConversationService:
                 first_at=now if created else None,
             )
         self._notify_recipient(actor, conversation)
+        self._screen_message(message)
         if created:
             self._activity.record(
                 actor,
@@ -289,6 +301,7 @@ class ConversationService:
                 reply_to_id=reply_to_id,
             )
         self._notify_recipient(actor, conversation)
+        self._screen_message(message)
         return self._message_view(message, user_id)
 
     def mark_read(

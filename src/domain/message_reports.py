@@ -23,6 +23,8 @@ class MessageReportReason(str, Enum):
     FRAUD = "FRAUD"
     ABUSE = "ABUSE"
     OTHER = "OTHER"
+    # Створюється системою (FR-024): повідомлення спрацювало на авто-перевірку.
+    AUTO = "AUTO"
 
 
 @dataclass
@@ -30,12 +32,13 @@ class MessageReport:
     """Скарга на повідомлення зі знімком тексту.
 
     Знімок потрібен, бо повідомлення видаляє політика зберігання: адміністратор
-    бачить, на що саме поскаржились, і після видалення оригіналу.
+    бачить, на що саме поскаржились, і після видалення оригіналу. Для автоматичного
+    позначення (`reason=AUTO`) `reporter_id` порожній.
     """
 
     message_id: UUID
     conversation_id: UUID
-    reporter_id: UUID
+    reporter_id: UUID | None
     reported_user_id: UUID
     body_snapshot: str
     reason: MessageReportReason

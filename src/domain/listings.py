@@ -10,7 +10,7 @@ class ListingStatus(str, Enum):
     """Допустимі статуси оголошення (FR-004, FR-005, FR-006, FR-011)."""
 
     ACTIVE = "ACTIVE"
-    # Оголошення, яке авто-модерація затримала до рішення адміністратора (FR-021).
+    # Оголошення, яке авто-модерація затримала до рішення адміністратора (FR-023).
     PENDING_REVIEW = "PENDING_REVIEW"
     WITHDRAWN = "WITHDRAWN"
     REMOVED_BY_MODERATOR = "REMOVED_BY_MODERATOR"
@@ -87,7 +87,7 @@ class Listing:
         return self.status == ListingStatus.ACTIVE
 
     def is_pending_review(self) -> bool:
-        """Чи чекає оголошення на рішення адміністратора (FR-021)."""
+        """Чи чекає оголошення на рішення адміністратора (FR-023)."""
         return self.status == ListingStatus.PENDING_REVIEW
 
 

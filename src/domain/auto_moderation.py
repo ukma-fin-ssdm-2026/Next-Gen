@@ -1,4 +1,4 @@
-"""Рушій авто-модерації оголошень (FR-021): чисті функції без БД і HTTP.
+"""Рушій авто-модерації оголошень (FR-023): чисті функції без БД і HTTP.
 
 Рушій нічого не видаляє й не блокує: він лише повертає `ModerationVerdict`.
 Якщо вердикт «підозріле», сервіс переводить оголошення в `PENDING_REVIEW`, і
@@ -11,6 +11,7 @@ import re
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
+from uuid import UUID
 
 from src.domain.auto_moderation_rules import (
     DEFAULT_ALLOWED_HOSTS,
@@ -224,12 +225,17 @@ def find_spam(
     return findings
 
 
+def comparison_key(text: str) -> str:
+    """Текст без регістру, пробілів і розділових знаків (цифри зберігаються)."""
+    # Цифри зберігаємо: «iPhone 13 128GB» і «iPhone 14 256GB» — різні товари.
+    folded = unicodedata.normalize("NFKC", text).casefold()
+    folded = folded.replace("ё", "е").translate(_APOSTROPHES)
+    return re.sub(r"[\W_]+", "", folded)
+
+
 def content_fingerprint(title: str, description: str) -> str | None:
     """Відбиток змісту для пошуку дублікатів; None для надто короткого тексту."""
-    # Цифри зберігаємо: «iPhone 13 128GB» і «iPhone 14 256GB» — різні товари.
-    folded = unicodedata.normalize("NFKC", f"{title} {description}").casefold()
-    folded = folded.replace("ё", "е").translate(_APOSTROPHES)
-    joined = re.sub(r"[\W_]+", "", folded)
+    joined = comparison_key(f"{title} {description}")
     if len(joined) < _FINGERPRINT_MIN_LENGTH:
         return None
     return hashlib.sha256(joined.encode("utf-8")).hexdigest()
@@ -255,3 +261,41 @@ def rate_limit_finding(limit: int) -> ModerationFinding:
     return ModerationFinding(
         "rate_limit", "Забагато оголошень за годину", f"понад {limit}"
     )
+
+
+# Повідомлення коротші за цей поріг («Ще актуально?») не вважаються розсилкою:
+# їх природно шле кожен покупець різним продавцям.
+MASS_MESSAGE_MIN_LENGTH = 40
+MASS_MESSAGE_WINDOW_MINUTES = 60
+
+
+def mass_message_finding(
+    body: str,
+    conversation_id: UUID,
+    recent: list[tuple[UUID, str]],
+    threshold: int,
+) -> ModerationFinding | None:
+    """Один довгий текст у `threshold` і більше різних розмов — «розсилка».
+
+    `recent` — пари (розмова, текст) недавніх повідомлень цього відправника,
+    разом із поточним.
+    """
+    key = comparison_key(body)
+    if len(key) < MASS_MESSAGE_MIN_LENGTH:
+        return None
+    conversations = {conversation_id}
+    conversations.update(
+        other_id for other_id, other_body in recent if comparison_key(other_body) == key
+    )
+    if len(conversations) < threshold:
+        return None
+    return ModerationFinding(
+        "chat:mass",
+        "Масова розсилка",
+        f"той самий текст у {len(conversations)} розмовах за годину",
+    )
+
+
+def evaluate_chat_message(body: str) -> ModerationVerdict:
+    """Правила для особистих повідомлень: стоп-слова й шахрайські фрази."""
+    return ModerationVerdict(tuple(find_stop_words(body)))

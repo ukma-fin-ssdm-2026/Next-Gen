@@ -242,6 +242,8 @@ class AutoModerationSettings:
     enabled: bool = True
     max_listings_per_hour: int = 10
     allowed_hosts: tuple[str, ...] = ()
+    # Скільки різних розмов за годину з однаковим довгим текстом — «розсилка» (FR-024).
+    chat_mass_threshold: int = 5
 
     @classmethod
     def from_env(cls) -> "AutoModerationSettings":
@@ -259,10 +261,22 @@ class AutoModerationSettings:
             raise ConfigurationError(
                 "AUTO_MODERATION_MAX_LISTINGS_PER_HOUR має бути не менше 1"
             )
+        raw_mass = os.getenv("AUTO_MODERATION_CHAT_MASS_THRESHOLD", "5").strip()
+        try:
+            mass = int(raw_mass)
+        except ValueError:
+            raise ConfigurationError(
+                "AUTO_MODERATION_CHAT_MASS_THRESHOLD має бути цілим числом"
+            ) from None
+        if mass < 2:
+            raise ConfigurationError(
+                "AUTO_MODERATION_CHAT_MASS_THRESHOLD має бути не менше 2"
+            )
         # Посилання на власний сайт не вважається спамом.
         host = urlparse(os.getenv("FRONTEND_URL", "").strip()).hostname
         return cls(
             enabled=enabled in {"1", "true", "yes"},
             max_listings_per_hour=limit,
             allowed_hosts=(host,) if host else (),
+            chat_mass_threshold=mass,
         )

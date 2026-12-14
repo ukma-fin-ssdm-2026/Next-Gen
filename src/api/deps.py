@@ -76,6 +76,7 @@ from src.services.conversations import ConversationService
 from src.services.favorites import FavoriteService
 from src.services.feedback import FeedbackService
 from src.services.listings import ListingService
+from src.services.chat_screening import ChatScreeningService
 from src.services.message_reports import MessageReportService
 from src.services.moderation import ModerationService
 from src.services.auto_moderation import AutoModerationPolicy
@@ -288,7 +289,7 @@ def get_listing_service(
 
 
 def _held_listing_alert(listings, notifier: AlertNotifier) -> Callable[[Listing], None]:
-    """Сповіщення адміністраторам: оголошення затримано авто-модерацією (FR-021)."""
+    """Сповіщення адміністраторам: оголошення затримано авто-модерацією (FR-023)."""
 
     def alert(listing: Listing) -> None:
         _, queued = listings.list_pending_review(0, 1)
@@ -503,13 +504,21 @@ def get_notification_service(session: DbSession = None) -> NotificationService:
 
 def get_conversation_service(session: DbSession = None) -> ConversationService:
     """Повертає сервіс чату; ліміти й строк зберігання читаються з `CHAT_*`."""
+    conversations = get_conversation_repository(session)
+    screening = ChatScreeningService(
+        conversations,
+        get_message_report_repository(session),
+        AutoModerationSettings.from_env(),
+        notifier=get_notification_service(session),
+    )
     return ConversationService(
-        get_conversation_repository(session),
+        conversations,
         get_listing_repository(session),
         get_user_repository(session),
         get_activity_service(session),
         ChatSettings.from_env(),
         notifier=get_notification_service(session),
+        screener=screening.screen,
     )
 
 

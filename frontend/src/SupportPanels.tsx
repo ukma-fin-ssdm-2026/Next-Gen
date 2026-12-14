@@ -62,6 +62,7 @@ export const MESSAGE_REPORT_REASON_LABELS: Record<MessageReportReason, string> =
   FRAUD: "Підозра на шахрайство",
   ABUSE: "Образи чи тиск",
   OTHER: "Інше",
+  AUTO: "Автоматична перевірка",
 };
 
 const COMPLAINT_STATUS_LABELS = { OPEN: "Нова", RESOLVED: "Розглянута", DISMISSED: "Відхилена" } as const;
@@ -283,7 +284,7 @@ export function ComplaintsPanel({ onError, onNotice }: { onError: (m: string) =>
 
 const REVIEW_PAGE_SIZE = 100;
 
-/** Черга авто-модерації (FR-021): оголошення, затримані стоп-словами, спамом, дублікатом чи лімітом. */
+/** Черга авто-модерації (FR-023): оголошення, затримані стоп-словами, спамом, дублікатом чи лімітом. */
 export function ReviewQueuePanel({ onError, onNotice }: { onError: (m: string) => void; onNotice: (m: string) => void }) {
   const [items, setItems] = useState<PendingListing[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -399,7 +400,7 @@ export function MessageReportDialog({ conversationId, messageId, onClose, onDone
         <p className="form-hint">Скаргу побачать адміністратори разом із текстом повідомлення. Від одного користувача на повідомлення приймається одна скарга.</p>
         <label><span>Причина</span>
           <select value={reason} onChange={(event) => setReason(event.target.value as MessageReportReason)}>
-            {(Object.keys(MESSAGE_REPORT_REASON_LABELS) as MessageReportReason[]).map((key) => <option key={key} value={key}>{MESSAGE_REPORT_REASON_LABELS[key]}</option>)}
+            {(Object.keys(MESSAGE_REPORT_REASON_LABELS) as MessageReportReason[]).filter((key) => key !== "AUTO").map((key) => <option key={key} value={key}>{MESSAGE_REPORT_REASON_LABELS[key]}</option>)}
           </select>
         </label>
         <label><span>Деталі <small>{reason === "OTHER" ? "обов'язково, до 300 символів" : "необов'язково, до 300 символів"}</small></span>
@@ -459,7 +460,7 @@ export function MessageReportsPanel({ onError, onNotice }: { onError: (m: string
 
   return (
     <section className="form-block">
-      <div className="form-block-head"><div><h2>Скарги на повідомлення</h2><p className="form-hint">Нові скарги першими. Текст повідомлення збережено на момент скарги. Користувача можна заблокувати просто тут або за ID у вкладці «Модерація».</p></div></div>
+      <div className="form-block-head"><div><h2>Скарги на повідомлення</h2><p className="form-hint">Нові скарги першими. Текст повідомлення збережено на момент скарги. Записи «Автоматична перевірка» створює система за стоп-словами та ознаками розсилки: повідомлення при цьому не блокується. Користувача можна заблокувати просто тут або за ID у вкладці «Модерація».</p></div></div>
       {items === null && <p className="form-hint">Завантажуємо…</p>}
       {items?.length === 0 && <p className="form-hint">Скарг поки немає.</p>}
       <ul className="suggestion-list">
@@ -474,9 +475,9 @@ export function MessageReportsPanel({ onError, onNotice }: { onError: (m: string
               {" · "}<button className="button button-text" type="button" onClick={() => void copyUserId(item.reported_user_id)}>Копіювати</button>
               {" · "}<Link to={`/sellers/${item.reported_user_id}`}>Профіль</Link>
             </p>
-            <p className="form-hint">{MESSAGE_REPORT_REASON_LABELS[item.reason]} · від {item.reporter_name ?? "невідомо"} · {formatDateTime(item.created_at)}</p>
+            <p className="form-hint">{MESSAGE_REPORT_REASON_LABELS[item.reason]} · {item.reason === "AUTO" ? "виявила система" : `від ${item.reporter_name ?? "невідомо"}`} · {formatDateTime(item.created_at)}</p>
             <p className="log-details report-snapshot">{item.body_snapshot}</p>
-            {item.details && <p className="form-hint">Коментар: {item.details}</p>}
+            {item.details && <p className="form-hint">{item.reason === "AUTO" ? "Причина" : "Коментар"}: {item.details}</p>}
             {blockingId === item.id ? (
               <form className="admin-inline" onSubmit={(event) => { event.preventDefault(); void block(item); }}>
                 <label><span>Причина блокування <small>5–500 символів</small></span><textarea value={blockReason} onChange={(event) => setBlockReason(event.target.value)} minLength={5} maxLength={500} rows={2} required /></label>

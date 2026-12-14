@@ -72,7 +72,7 @@ class MessageReportResponse(BaseModel):
     id: UUID
     message_id: UUID
     conversation_id: UUID
-    reporter_id: UUID
+    reporter_id: UUID | None = None
     reporter_name: str | None = None
     reported_user_id: UUID
     reported_name: str | None = None

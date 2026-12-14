@@ -88,6 +88,14 @@ class ConversationRepository(Protocol):
     def count_messages_since(self, sender_id: UUID, since: datetime) -> int:
         """Скільки повідомлень користувач надіслав починаючи з `since`."""
 
+    def recent_sent(
+        self, sender_id: UUID, since: datetime, limit: int
+    ) -> list[tuple[UUID, str]]:
+        """Пари (розмова, текст) останніх повідомлень відправника з `since`.
+
+        Потрібні лише авто-перевірці масової розсилки; найновіші першими.
+        """
+
     def count_conversations_started_since(self, user_id: UUID, since: datetime) -> int:
         """Скільки нових розмов користувач почав починаючи з `since`.
 
@@ -217,6 +225,19 @@ class InMemoryConversationRepository:
             for message in items
             if message.sender_id == sender_id and as_utc(message.created_at) >= since
         )
+
+    def recent_sent(
+        self, sender_id: UUID, since: datetime, limit: int
+    ) -> list[tuple[UUID, str]]:
+        since = as_utc(since)
+        found = [
+            message
+            for items in self._messages.values()
+            for message in items
+            if message.sender_id == sender_id and as_utc(message.created_at) >= since
+        ]
+        found.sort(key=lambda message: message.key, reverse=True)
+        return [(item.conversation_id, item.body) for item in found[:limit]]
 
     def count_conversations_started_since(self, user_id: UUID, since: datetime) -> int:
         since = as_utc(since)

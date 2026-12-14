@@ -62,7 +62,7 @@ class ModerationApproveRequest(BaseModel):
 
 
 class PendingListingResponse(BaseModel):
-    """Оголошення в черзі авто-модерації для адміністратора (FR-021)."""
+    """Оголошення в черзі авто-модерації для адміністратора (FR-023)."""
 
     id: UUID = Field(..., description="Ідентифікатор оголошення")
     title: str = Field(..., description="Назва")

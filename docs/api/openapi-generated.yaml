@@ -2271,7 +2271,7 @@ paths:
       - Moderation
       summary: 'Черга авто-модерації: оголошення на перевірці'
       description: Оголошення, які авто-модерація затримала (стоп-слова, спам, дублікат,
-        ліміт за годину), найстаріші першими (FR-021). У відповіді є причина затримки.
+        ліміт за годину), найстаріші першими (FR-023). У відповіді є причина затримки.
         Загальна кількість — у заголовку `X-Total-Count`.
       operationId: list_pending_listings_api_v1_admin_listings_pending_get
       parameters:
@@ -2352,7 +2352,7 @@ paths:
       tags:
       - Moderation
       summary: Схвалити оголошення з черги авто-модерації
-      description: Адміністратор публікує оголошення зі статусу PENDING_REVIEW (FR-021).
+      description: Адміністратор публікує оголошення зі статусу PENDING_REVIEW (FR-023).
         Воно стає ACTIVE і з'являється в каталозі, у журналі модерації створюється
         запис APPROVE_LISTING, автор отримує сповіщення в Telegram.
       operationId: approve_listing_api_v1_admin_listings__listing_id__approve_post
@@ -2431,7 +2431,7 @@ paths:
       - Moderation
       summary: Відхилити оголошення з черги авто-модерації
       description: Адміністратор відхиляє оголошення зі статусу PENDING_REVIEW з обов'язковою
-        причиною (FR-021). Воно переходить у REMOVED_BY_MODERATOR, лишається в історії
+        причиною (FR-023). Воно переходить у REMOVED_BY_MODERATOR, лишається в історії
         автора з причиною, а в журналі модерації створюється запис REJECT_LISTING.
         Фізичного видалення немає.
       operationId: reject_listing_api_v1_admin_listings__listing_id__reject_post
@@ -5503,7 +5503,7 @@ components:
           - type: 'null'
           title: Moderation Note
           description: 'Лише для автора: «на перевірці» або причина відхилення модератором
-            (FR-021). У публічних відповідях завжди null'
+            (FR-023). У публічних відповідях завжди null'
         seller_rating:
           $ref: '#/components/schemas/SellerRatingSummary'
       type: object
@@ -5653,7 +5653,7 @@ components:
           - type: 'null'
           title: Moderation Note
           description: 'Лише для автора: «на перевірці» або причина відхилення модератором
-            (FR-021). У публічних відповідях завжди null'
+            (FR-023). У публічних відповідях завжди null'
       type: object
       required:
       - title
@@ -5742,7 +5742,7 @@ components:
           - type: 'null'
           title: Moderation Note
           description: 'Лише для автора: «на перевірці» або причина відхилення модератором
-            (FR-021). У публічних відповідях завжди null'
+            (FR-023). У публічних відповідях завжди null'
         contact:
           type: string
           title: Contact
@@ -5935,6 +5935,7 @@ components:
       - FRAUD
       - ABUSE
       - OTHER
+      - AUTO
       title: MessageReportReason
       description: Причини скарги на повідомлення.
     MessageReportResolveRequest:
@@ -5967,8 +5968,10 @@ components:
           format: uuid
           title: Conversation Id
         reporter_id:
-          type: string
-          format: uuid
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
           title: Reporter Id
         reporter_name:
           anyOf:
@@ -6013,7 +6016,6 @@ components:
       - id
       - message_id
       - conversation_id
-      - reporter_id
       - reported_user_id
       - body_snapshot
       - reason
@@ -6479,7 +6481,7 @@ components:
       - user_id
       - created_at
       title: PendingListingResponse
-      description: Оголошення в черзі авто-модерації для адміністратора (FR-021).
+      description: Оголошення в черзі авто-модерації для адміністратора (FR-023).
     ProfileUpdate:
       properties:
         display_name:

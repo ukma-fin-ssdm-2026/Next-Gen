@@ -1077,7 +1077,7 @@ body::before { position: absolute; inset: 0; }
   }
 }
 
-/* ===== Авто-модерація (FR-021): статус «На перевірці», примітки, черга адміна ===== */
+/* ===== Авто-модерація (FR-023): статус «На перевірці», примітки, черга адміна ===== */
 .card-meta .status-chip.status-PENDING_REVIEW, .status-chip.status-PENDING_REVIEW { background: #fbeccc; color: #8a5a10; }
 .moderation-note { margin: 6px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
 .moderation-note.note-PENDING_REVIEW { color: #8a5a10; }
@@ -1085,3 +1085,13 @@ body::before { position: absolute; inset: 0; }
 .review-queue .review-reason { margin: 6px 0; padding: 8px 12px; border-radius: 12px; background: #fbeccc; color: #6b4608; font-size: 13.5px; }
 .review-photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .review-photos img { width: 84px; height: 84px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); display: block; }
+
+/* ===== Політика конфіденційності (/privacy) ===== */
+.privacy-page { max-width: 760px; margin: 0 auto; padding-bottom: 48px; }
+.privacy-page h1 { margin-bottom: 4px; }
+.privacy-page h2 { margin: 28px 0 8px; font-size: 20px; }
+.privacy-page p, .privacy-page li { line-height: 1.55; }
+.privacy-page ul { padding-left: 20px; }
+.privacy-page li + li { margin-top: 6px; }
+.chat-privacy-note { margin: 6px 12px 10px; font-size: 12px; color: var(--muted, #6b7280); text-align: center; }
+.chat-privacy-note a { color: inherit; text-decoration: underline; }
