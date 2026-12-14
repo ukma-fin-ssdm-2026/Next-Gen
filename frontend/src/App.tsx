@@ -2550,7 +2550,25 @@ function ListingImage({ listing, large = false }: { listing: Listing; large?: bo
 }
 
 function Footer() {
-  return <footer><Link className="brand footer-brand" to="/" aria-label="Барахолка НаУКМА, на головну"><span className="brand-mark">Б</span></Link><p className="footer-note"><span>Проєкт створено в рамках курсу SSDM 2026</span><span>Без платежів і доставки всередині сервісу</span><Link to="/feedback">Зворотний зв'язок</Link><Link to="/privacy">Конфіденційність</Link></p></footer>;
+  return (
+    <footer className="site-footer">
+      <div className="footer-top">
+        <Link className="brand footer-brand" to="/" aria-label="Барахолка НаУКМА, на головну">
+          <span className="brand-mark">Б</span>
+          <span><strong>Барахолка</strong><small>НаУКМА</small></span>
+        </Link>
+        <nav className="footer-links" aria-label="Додаткові посилання">
+          <Link to="/listings">Оголошення</Link>
+          <Link to="/feedback">Зворотний зв'язок</Link>
+          <Link to="/privacy">Конфіденційність</Link>
+        </nav>
+      </div>
+      <div className="footer-bottom">
+        <p>Проєкт створено в рамках курсу SSDM 2026</p>
+        <p>Без платежів і доставки всередині сервісу</p>
+      </div>
+    </footer>
+  );
 }
 
 export default App;
