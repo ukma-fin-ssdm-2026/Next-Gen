@@ -688,3 +688,57 @@ def test_resending_unchanged_text_does_not_return_approved_listing_to_review(
         f"{API}/listings/{created['id']}", json={"description": "Тепер ще й нова"}
     )
     assert changed.json()["status"] == "PENDING_REVIEW"
+
+
+def test_concurrent_creates_cannot_bypass_hourly_limit_or_duplicate_check(
+    listing_repository, favorite_repository, category_service
+) -> None:
+    """[TP-059] [FR-023] Паралельні запити не обходять ліміт і перевірку дубліката."""
+    import threading
+
+    from src.domain.listings import SEED_CATEGORY_ID, SEED_IMAGE_URL
+    from src.repositories.image_storage import InMemoryImageStorage
+
+    barrier = threading.Barrier(2, timeout=1)
+
+    class SlowPolicy(AutoModerationPolicy):
+        """Чекає другий запит після перевірки: без блокування обидва бачать порожньо."""
+
+        def evaluate(self, *args, **kwargs):
+            verdict = super().evaluate(*args, **kwargs)
+            try:
+                barrier.wait()
+            except threading.BrokenBarrierError:
+                pass
+            return verdict
+
+    service = ListingService(
+        listing_repository,
+        image_storage=InMemoryImageStorage(),
+        favorites=favorite_repository,
+        category_validator=category_service.is_valid_category_id,
+        auto_moderation=SlowPolicy(
+            listing_repository, AutoModerationSettings(max_listings_per_hour=1)
+        ),
+    )
+    owner = uuid4()
+    results: list[ListingStatus] = []
+
+    def run(title: str) -> None:
+        created = service.create(
+            owner,
+            title,
+            "Однаковий достатньо довгий опис для відбитка.",
+            10.0,
+            category_id=SEED_CATEGORY_ID,
+            contact="@x",
+            image_urls=[SEED_IMAGE_URL],
+        )
+        results.append(created.status)
+
+    threads = [threading.Thread(target=run, args=(f"Річ {n}",)) for n in ("a", "b")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(status.value for status in results) == ["ACTIVE", "PENDING_REVIEW"]

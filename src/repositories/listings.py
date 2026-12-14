@@ -79,6 +79,13 @@ class ListingRepository(Protocol):
     ) -> Listing | None:
         """Живе (ACTIVE/PENDING_REVIEW) оголошення з тим самим відбитком змісту."""
 
+    def lock_creation(self, owner_id: UUID, fingerprint: str | None) -> None:
+        """Серіалізує перевірку (ліміт, дублікат) і вставку для автора й відбитка.
+
+        PostgreSQL: транзакційні advisory-блокування до кінця транзакції; у пам'яті
+        достатньо `get_listing_mutation_lock` у сервісі.
+        """
+
     def add(self, listing: Listing) -> Listing:
         """Зберігає нове оголошення."""
 
@@ -132,6 +139,9 @@ class InMemoryListingRepository:
             for item in self._items.values()
             if item.user_id == user_id and item.created_at >= since
         )
+
+    def lock_creation(self, owner_id: UUID, fingerprint: str | None) -> None:
+        """У пам'яті серіалізацію забезпечує RLock сервісу."""
 
     def find_duplicate(
         self, fingerprint: str, exclude_id: UUID | None = None

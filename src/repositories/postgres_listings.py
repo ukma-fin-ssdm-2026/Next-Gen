@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from src.db.converters import (
@@ -125,6 +125,22 @@ class PostgresListingRepository:
             select(func.count()).select_from(ListingRow).where(pending)
         )
         return [], total
+
+    def lock_creation(self, owner_id: UUID, fingerprint: str | None) -> None:
+        """Транзакційні advisory-блокування за автором і відбитком змісту.
+
+        Без них два паралельні запити (навіть у різних процесах) бачили б однакову
+        кількість оголошень і той самий «немає дубліката» до вставки. Ключі беруться
+        у стабільному порядку, щоб запити не взаємоблокувалися.
+        """
+        keys = [f"listing-owner:{owner_id}"]
+        if fingerprint:
+            keys.append(f"listing-fingerprint:{fingerprint}")
+        for key in sorted(keys):
+            self._session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+                {"key": key},
+            )
 
     def count_created_since(self, user_id: UUID, since: datetime) -> int:
         stmt = (

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
-from src.domain.auto_moderation import ModerationVerdict
+from src.domain.auto_moderation import ModerationVerdict, content_fingerprint
 from src.domain.category_suggestions import CategorySuggestionStatus
 from src.domain.exceptions import (
     InvalidCategoryError,
@@ -188,7 +188,6 @@ class ListingService:
             actor_id=actor_id,
         )
 
-        verdict = self._screen(actor_id, owner_id, title, description, check_rate=True)
         listing_id = uuid4()
         images = self._image_storage.save_images(
             listing_id,
@@ -197,32 +196,38 @@ class ListingService:
         )
         suggestion_id: UUID | None = None
         try:
-            listing = Listing(
-                id=listing_id,
-                title=title,
-                description=description,
-                price=price,
-                category_id=target_category_id,
-                contact=contact,
-                user_id=owner_id,
-                condition=condition,
-                status=(
-                    ListingStatus.PENDING_REVIEW
-                    if verdict.flagged
-                    else ListingStatus.ACTIVE
-                ),
-                review_reason=verdict.reason_text(),
-                images=images,
-                suggested_category_id=None,
-            )
-            if suggested_category_name is not None:
-                saved, suggestion_id = self._save_listing_with_suggestion(
-                    listing=listing,
-                    actor_id=actor_id,
-                    suggested_category_name=suggested_category_name,
+            # Перевірка (ліміт, дублікат) і вставка — одна критична секція: інакше
+            # два паралельні запити бачили б однаковий стан до вставки.
+            with self._listing_lock:
+                self._lock_creation(owner_id, title, description)
+                verdict = self._screen(
+                    actor_id, owner_id, title, description, check_rate=True
                 )
-            else:
-                with self._listing_lock:
+                listing = Listing(
+                    id=listing_id,
+                    title=title,
+                    description=description,
+                    price=price,
+                    category_id=target_category_id,
+                    contact=contact,
+                    user_id=owner_id,
+                    condition=condition,
+                    status=(
+                        ListingStatus.PENDING_REVIEW
+                        if verdict.flagged
+                        else ListingStatus.ACTIVE
+                    ),
+                    review_reason=verdict.reason_text(),
+                    images=images,
+                    suggested_category_id=None,
+                )
+                if suggested_category_name is not None:
+                    saved, suggestion_id = self._save_listing_with_suggestion(
+                        listing=listing,
+                        actor_id=actor_id,
+                        suggested_category_name=suggested_category_name,
+                    )
+                else:
                     self._validate_target_category(target_category_id)
                     saved = self._repository.add(listing)
             self._announce_if_held(saved)
@@ -352,6 +357,14 @@ class ListingService:
         if held:
             self._announce_if_held(saved)
         return saved
+
+    def _lock_creation(self, owner_id: UUID, title: str, description: str) -> None:
+        """Беремо блокування сховища лише коли авто-модерація справді увімкнена."""
+        if self._auto_moderation is None:
+            return
+        self._repository.lock_creation(
+            owner_id, content_fingerprint(title, description)
+        )
 
     def _hold_if_edit_flagged(
         self,

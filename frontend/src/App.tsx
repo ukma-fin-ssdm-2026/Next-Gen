@@ -1126,11 +1126,25 @@ function EditListingPage({ user, authChecked, categories, onError, onNotice }: {
 
   useEffect(() => {
     setLoading(true);
-    Promise.all([
-      getListing(listingId),
-      getSellerContact(listingId).then((item) => item.contact).catch(() => ""),
-    ])
-      .then(([item, savedContact]) => { setListing(item); setExistingContact(savedContact); })
+    // Оголошення на перевірці публічно недоступні (404), тому власник бере його
+    // зі своєї історії; публічний ендпоінт лишається запасним шляхом.
+    const loadOwn = getMyListings()
+      .then((mine) => mine.find((entry) => entry.id === listingId) ?? null)
+      .catch(() => null);
+    loadOwn
+      .then(async (own) => {
+        if (own && own.status === "PENDING_REVIEW") {
+          setListing(own);
+          setExistingContact(own.contact ?? "");
+          return;
+        }
+        const [item, savedContact] = await Promise.all([
+          getListing(listingId),
+          getSellerContact(listingId).then((entry) => entry.contact).catch(() => ""),
+        ]);
+        setListing(item);
+        setExistingContact(savedContact);
+      })
       .catch(() => setListing(null))
       .finally(() => setLoading(false));
   }, [listingId]);

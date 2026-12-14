@@ -50,6 +50,8 @@ export interface Listing {
   seller_rating?: SellerRatingSummary;
   /** Лише в кабінеті автора: «на перевірці» або причина відхилення модератором. */
   moderation_note?: string | null;
+  /** Лише у власній історії автора (ListingResponse); у публічних відповідях немає. */
+  contact?: string | null;
 }
 
 /** Оголошення в черзі авто-модерації (адмін-панель). */
