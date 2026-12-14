@@ -21,6 +21,7 @@ from src.db.models import (
     UserRow,
 )
 from src.domain.activity import ActivityEvent, ActivityType
+from src.domain.auto_moderation import content_fingerprint
 from src.domain.categories import Category
 from src.domain.category_suggestions import CategorySuggestion, CategorySuggestionStatus
 from src.domain.complaints import Complaint, ComplaintReason, ComplaintStatus
@@ -241,6 +242,7 @@ def listing_row_to_domain(row: ListingRow) -> Listing:
         status=ListingStatus(row.status),
         images=images,
         suggested_category_id=row.suggested_category_id,
+        review_reason=row.review_reason,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -261,6 +263,8 @@ def listing_domain_to_row(
         user_id=listing.user_id,
         condition=listing.condition.value,
         status=listing.status.value,
+        review_reason=listing.review_reason,
+        content_fingerprint=content_fingerprint(listing.title, listing.description),
         suggested_category_id=listing.suggested_category_id,
         created_at=listing.created_at,
         updated_at=listing.updated_at,

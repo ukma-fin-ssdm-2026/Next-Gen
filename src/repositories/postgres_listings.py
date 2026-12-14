@@ -1,8 +1,9 @@
 """PostgreSQL-адаптер репозиторію оголошень з транзакційним збереженням зображень."""
 
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from src.db.converters import (
@@ -12,6 +13,7 @@ from src.db.converters import (
 )
 from src.db.models import ListingImageRow, ListingRow
 from src.domain.listings import Listing, ListingSortOrder, ListingStatus
+from src.repositories.listings import LIVE_STATUSES
 
 
 class PostgresListingRepository:
@@ -105,6 +107,64 @@ class PostgresListingRepository:
             select(func.count()).select_from(ListingRow).where(*conditions)
         )
         return [], total
+
+    def list_pending_review(self, skip: int, limit: int) -> tuple[list[Listing], int]:
+        """Черга авто-модерації: найстаріші першими, із повною кількістю (FR-023)."""
+        pending = ListingRow.status == ListingStatus.PENDING_REVIEW.value
+        stmt = (
+            select(ListingRow, func.count().over())
+            .where(pending)
+            .order_by(ListingRow.created_at.asc(), ListingRow.listing_id)
+            .offset(skip)
+            .limit(limit)
+        )
+        rows = self._session.execute(stmt).all()
+        if rows:
+            return [listing_row_to_domain(row) for row, _ in rows], rows[0][1]
+        total = self._session.scalar(
+            select(func.count()).select_from(ListingRow).where(pending)
+        )
+        return [], total
+
+    def lock_creation(self, owner_id: UUID, fingerprint: str | None) -> None:
+        """Транзакційні advisory-блокування за автором і відбитком змісту.
+
+        Без них два паралельні запити (навіть у різних процесах) бачили б однакову
+        кількість оголошень і той самий «немає дубліката» до вставки. Ключі беруться
+        у стабільному порядку, щоб запити не взаємоблокувалися.
+        """
+        keys = [f"listing-owner:{owner_id}"]
+        if fingerprint:
+            keys.append(f"listing-fingerprint:{fingerprint}")
+        for key in sorted(keys):
+            self._session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+                {"key": key},
+            )
+
+    def count_created_since(self, user_id: UUID, since: datetime) -> int:
+        stmt = (
+            select(func.count())
+            .select_from(ListingRow)
+            .where(ListingRow.user_id == user_id, ListingRow.created_at >= since)
+        )
+        return self._session.scalar(stmt) or 0
+
+    def find_duplicate(
+        self, fingerprint: str, exclude_id: UUID | None = None
+    ) -> Listing | None:
+        conditions = [
+            ListingRow.content_fingerprint == fingerprint,
+            ListingRow.status.in_([status.value for status in LIVE_STATUSES]),
+        ]
+        if exclude_id is not None:
+            conditions.append(ListingRow.listing_id != exclude_id)
+        row = (
+            self._session.execute(select(ListingRow).where(*conditions).limit(1))
+            .scalars()
+            .first()
+        )
+        return listing_row_to_domain(row) if row else None
 
     def list_by_owner(self, user_id: UUID) -> list[Listing]:
         stmt = (

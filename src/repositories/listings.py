@@ -1,10 +1,20 @@
 """Репозиторій оголошень. Інтерфейс не залежить від FastAPI."""
 
+from datetime import datetime
 from threading import RLock
 from typing import Protocol, runtime_checkable
 from uuid import UUID
 
-from src.domain.listings import Listing, ListingSortOrder, build_seed_listings
+from src.domain.auto_moderation import content_fingerprint
+from src.domain.listings import (
+    Listing,
+    ListingSortOrder,
+    ListingStatus,
+    build_seed_listings,
+)
+
+# Статуси, у яких оголошення «живе» і може бути дублікатом (FR-023).
+LIVE_STATUSES = (ListingStatus.ACTIVE, ListingStatus.PENDING_REVIEW)
 
 
 @runtime_checkable
@@ -58,6 +68,24 @@ class ListingRepository(Protocol):
         щоб паралельна транзакція не побачила застарілий статус.
         """
 
+    def list_pending_review(self, skip: int, limit: int) -> tuple[list[Listing], int]:
+        """Оголошення в статусі PENDING_REVIEW, найстаріші першими, і їх кількість."""
+
+    def count_created_since(self, user_id: UUID, since: datetime) -> int:
+        """Скільки оголошень (будь-якого статусу) автор створив із моменту `since`."""
+
+    def find_duplicate(
+        self, fingerprint: str, exclude_id: UUID | None = None
+    ) -> Listing | None:
+        """Живе (ACTIVE/PENDING_REVIEW) оголошення з тим самим відбитком змісту."""
+
+    def lock_creation(self, owner_id: UUID, fingerprint: str | None) -> None:
+        """Серіалізує перевірку (ліміт, дублікат) і вставку для автора й відбитка.
+
+        PostgreSQL: транзакційні advisory-блокування до кінця транзакції; у пам'яті
+        достатньо `get_listing_mutation_lock` у сервісі.
+        """
+
     def add(self, listing: Listing) -> Listing:
         """Зберігає нове оголошення."""
 
@@ -93,6 +121,37 @@ class InMemoryListingRepository:
         # У пам'яті рядкових блокувань немає: серіалізацію забезпечує
         # спільний get_listing_mutation_lock у сервісах.
         return self.get(listing_id)
+
+    def list_pending_review(self, skip: int, limit: int) -> tuple[list[Listing], int]:
+        pending = sorted(
+            (
+                item
+                for item in self._items.values()
+                if item.status == ListingStatus.PENDING_REVIEW
+            ),
+            key=lambda item: item.created_at,
+        )
+        return pending[skip : skip + limit], len(pending)
+
+    def count_created_since(self, user_id: UUID, since: datetime) -> int:
+        return sum(
+            1
+            for item in self._items.values()
+            if item.user_id == user_id and item.created_at >= since
+        )
+
+    def lock_creation(self, owner_id: UUID, fingerprint: str | None) -> None:
+        """У пам'яті серіалізацію забезпечує RLock сервісу."""
+
+    def find_duplicate(
+        self, fingerprint: str, exclude_id: UUID | None = None
+    ) -> Listing | None:
+        for item in self._items.values():
+            if item.id == exclude_id or item.status not in LIVE_STATUSES:
+                continue
+            if content_fingerprint(item.title, item.description) == fingerprint:
+                return item
+        return None
 
     def add(self, listing: Listing) -> Listing:
         self._items[listing.id] = listing

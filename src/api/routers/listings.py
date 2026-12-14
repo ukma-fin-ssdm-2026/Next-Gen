@@ -48,7 +48,12 @@ from src.domain.exceptions import (
     ListingNotFoundError,
     ListingUnauthorizedError,
 )
-from src.domain.listings import MAX_LISTING_PRICE, Listing, ListingSortOrder
+from src.domain.listings import (
+    MAX_LISTING_PRICE,
+    Listing,
+    ListingSortOrder,
+    ListingStatus,
+)
 from src.domain.users import CurrentUser
 from src.repositories.image_storage import (
     MAX_IMAGE_FILE_SIZE_BYTES,
@@ -56,7 +61,7 @@ from src.repositories.image_storage import (
     MIN_IMAGES_PER_LISTING,
     ImageStorage,
 )
-from src.services.listings import ListingService
+from src.services.listings import PENDING_REVIEW_NOTE, ListingService
 from src.services.seller_reviews import SellerReviewService
 
 router = APIRouter(
@@ -65,9 +70,24 @@ router = APIRouter(
 )
 
 
-def _to_public(listing: Listing) -> ListingPublicResponse:
-    """Публічна схема без contact і без suggested_category_name (SEC-002, TM-05)."""
+def _moderation_note(listing: Listing) -> str | None:
+    """Пояснення статусу для автора; точні правила авто-модерації не розкриваємо."""
+    if listing.status == ListingStatus.PENDING_REVIEW:
+        return PENDING_REVIEW_NOTE
+    if listing.status == ListingStatus.REMOVED_BY_MODERATOR:
+        return f"Відхилено модератором: {listing.review_reason or 'без пояснення'}"
+    return None
+
+
+def _to_public(
+    listing: Listing, moderation_note: str | None = None
+) -> ListingPublicResponse:
+    """Публічна схема без contact і без suggested_category_name (SEC-002, TM-05).
+
+    `moderation_note` заповнюють лише відповіді автору (`/my`, create, update).
+    """
     return ListingPublicResponse(
+        moderation_note=moderation_note,
         id=listing.id,
         title=listing.title,
         description=listing.description,
@@ -99,7 +119,7 @@ def _to_private(
 ) -> ListingResponse:
     """Повна схема для власника після create/update та у власній історії."""
     return ListingResponse(
-        **_to_public(listing).model_dump(),
+        **_to_public(listing, _moderation_note(listing)).model_dump(),
         contact=listing.contact,
         suggested_category_name=suggested_category_name,
     )
@@ -358,7 +378,7 @@ def get_my_listings(
         items = service.list_owner_listings(actor_id=current_user.user_id)
     except ListingUnauthorizedError as exc:
         _raise_domain(exc)
-    return [_to_public(item) for item in items]
+    return [_to_public(item, _moderation_note(item)) for item in items]
 
 
 @router.post(

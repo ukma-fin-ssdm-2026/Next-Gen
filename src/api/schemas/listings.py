@@ -202,6 +202,13 @@ class ListingPublicResponse(ListingBase):
     )
     created_at: datetime = Field(..., description="Дата створення")
     updated_at: datetime = Field(..., description="Дата останнього оновлення")
+    moderation_note: str | None = Field(
+        None,
+        description=(
+            "Лише для автора: «на перевірці» або причина відхилення модератором "
+            "(FR-021). У публічних відповідях завжди null"
+        ),
+    )
 
 
 class SellerRatingSummary(BaseModel):

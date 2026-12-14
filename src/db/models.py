@@ -228,6 +228,7 @@ class ListingRow(Base):
         Index("ix_listings_category_id", "category_id"),
         Index("ix_listings_status", "status"),
         Index("ix_listings_created_at", "created_at"),
+        Index("ix_listings_content_fingerprint", "content_fingerprint"),
     )
 
     listing_id: Mapped[uuid.UUID] = mapped_column(
@@ -266,11 +267,16 @@ class ListingRow(Base):
             "REMOVED_BY_MODERATOR",
             "RESERVED",
             "SOLD",
+            "PENDING_REVIEW",
             name="listing_status",
         ),
         nullable=False,
         default="ACTIVE",
     )
+    # Авто-модерація (FR-021): причина затримки/відхилення та відбиток змісту
+    # для швидкого пошуку дублікатів.
+    review_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    content_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     suggested_category_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), nullable=True
     )
@@ -401,6 +407,8 @@ class ModerationActionRow(Base):
     action_type: Mapped[str] = mapped_column(
         SAEnum(
             "WITHDRAW_LISTING",
+            "APPROVE_LISTING",
+            "REJECT_LISTING",
             "BLOCK_USER",
             "UNBLOCK_USER",
             "APPROVE_CATEGORY",

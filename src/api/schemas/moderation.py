@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from src.api.schemas.listings import ListingImageResponse
 from src.domain.moderation import (
     MODERATION_REASON_MAX_LENGTH,
     MODERATION_REASON_MIN_LENGTH,
@@ -34,6 +35,48 @@ class ModerationWithdrawRequest(BaseModel):
         ),
         examples=["Оголошення порушує правила: продаж заборонених товарів"],
     )
+
+
+class ModerationRejectRequest(ModerationWithdrawRequest):
+    """Відхилення оголошення з черги авто-модерації; причину побачить автор."""
+
+    reason: ModerationReason = Field(
+        ...,
+        description=(
+            "Причина відхилення, від "
+            f"{MODERATION_REASON_MIN_LENGTH} до {MODERATION_REASON_MAX_LENGTH} "
+            "символів; її побачить автор оголошення"
+        ),
+        examples=["Оголошення містить контакт у тексті, вкажіть його в полі контакту"],
+    )
+
+
+class ModerationApproveRequest(BaseModel):
+    """Схвалення оголошення з черги; коментар необов'язковий."""
+
+    reason: ModerationReason | None = Field(
+        None,
+        description="Необов'язковий коментар до схвалення (є стандартний)",
+        examples=["Перевірено вручну, збіг хибний"],
+    )
+
+
+class PendingListingResponse(BaseModel):
+    """Оголошення в черзі авто-модерації для адміністратора (FR-021)."""
+
+    id: UUID = Field(..., description="Ідентифікатор оголошення")
+    title: str = Field(..., description="Назва")
+    description: str = Field(..., description="Опис")
+    price: float = Field(..., description="Ціна, грн")
+    category_id: UUID = Field(..., description="Категорія")
+    user_id: UUID = Field(..., description="Автор оголошення")
+    review_reason: str | None = Field(
+        None, description="Що саме спрацювало в авто-модерації (бачить лише адмін)"
+    )
+    images: list[ListingImageResponse] = Field(
+        default_factory=list, description="Фотографії оголошення"
+    )
+    created_at: datetime = Field(..., description="Коли подано на публікацію")
 
 
 class UserModerationRequest(BaseModel):

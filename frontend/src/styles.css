@@ -1076,3 +1076,12 @@ body::before { position: absolute; inset: 0; }
     box-shadow: 0 12px 28px rgba(238, 107, 92, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35);
   }
 }
+
+/* ===== Авто-модерація (FR-021): статус «На перевірці», примітки, черга адміна ===== */
+.card-meta .status-chip.status-PENDING_REVIEW, .status-chip.status-PENDING_REVIEW { background: #fbeccc; color: #8a5a10; }
+.moderation-note { margin: 6px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.moderation-note.note-PENDING_REVIEW { color: #8a5a10; }
+.moderation-note.note-REMOVED_BY_MODERATOR { color: var(--danger); }
+.review-queue .review-reason { margin: 6px 0; padding: 8px 12px; border-radius: 12px; background: #fbeccc; color: #6b4608; font-size: 13.5px; }
+.review-photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.review-photos img { width: 84px; height: 84px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); display: block; }

@@ -1,5 +1,6 @@
 """Скарги на повідомлення чату та їх розгляд адміністратором (ADR-005)."""
 
+import logging
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -24,6 +25,16 @@ from src.domain.users import CurrentUser, UserRole
 from src.repositories.conversations import ConversationRepository
 from src.repositories.message_reports import MessageReportRepository
 from src.repositories.users import UserRepository
+from src.services.notifications import AlertNotifier
+
+logger = logging.getLogger(__name__)
+
+REASON_LABELS = {
+    MessageReportReason.SPAM: "спам",
+    MessageReportReason.FRAUD: "шахрайство",
+    MessageReportReason.ABUSE: "образи",
+    MessageReportReason.OTHER: "інше",
+}
 
 
 @dataclass(frozen=True)
@@ -43,7 +54,9 @@ class MessageReportService:
         reports: MessageReportRepository,
         conversations: ConversationRepository,
         users: UserRepository,
+        notifier: AlertNotifier | None = None,
     ) -> None:
+        self._notifier = notifier
         self._reports = reports
         self._conversations = conversations
         self._users = users
@@ -72,7 +85,7 @@ class MessageReportService:
             raise InvalidComplaintError("Не можна скаржитися на власне повідомлення")
         if self._reports.find(message_id, actor.user_id) is not None:
             raise DuplicateComplaintError("Ви вже скаржилися на це повідомлення")
-        return self._reports.add(
+        report = self._reports.add(
             MessageReport(
                 message_id=message_id,
                 conversation_id=conversation_id,
@@ -83,6 +96,25 @@ class MessageReportService:
                 details=details,
             )
         )
+        self._alert_admins(reason)
+        return report
+
+    def _alert_admins(self, reason: MessageReportReason) -> None:
+        """Telegram-сповіщення адміністраторам; тексту повідомлення в ньому немає."""
+        if self._notifier is None:
+            return
+        try:
+            open_count = len(self._reports.list_all(MessageReportStatus.OPEN))
+            self._notifier.notify_admins(
+                "message_report",
+                "⚠️ Нова скарга на повідомлення в чаті "
+                f"({REASON_LABELS.get(reason, reason.value)}). "
+                f"Відкритих скарг на чат: {open_count}.",
+                "/admin/message-reports",
+                "Відкрити скарги на чат",
+            )
+        except Exception:  # noqa: BLE001 - сповіщення не має ламати подання скарги
+            logger.exception("Не вдалося сповістити адміністраторів про скаргу")
 
     def list_reports(
         self, admin: CurrentUser | None, status: MessageReportStatus | None = None

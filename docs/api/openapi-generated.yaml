@@ -2265,6 +2265,243 @@ paths:
             application/json:
               example:
                 detail: База даних тимчасово недоступна. Спробуйте за кілька секунд.
+  /api/v1/admin/listings/pending:
+    get:
+      tags:
+      - Moderation
+      summary: 'Черга авто-модерації: оголошення на перевірці'
+      description: Оголошення, які авто-модерація затримала (стоп-слова, спам, дублікат,
+        ліміт за годину), найстаріші першими (FR-021). У відповіді є причина затримки.
+        Загальна кількість — у заголовку `X-Total-Count`.
+      operationId: list_pending_listings_api_v1_admin_listings_pending_get
+      parameters:
+      - name: skip
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          description: Скільки оголошень пропустити
+          default: 0
+          title: Skip
+        description: Скільки оголошень пропустити
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Розмір сторінки
+          default: 20
+          title: Limit
+        description: Розмір сторінки
+      - name: baraholka_session
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Непрозорий ID серверної сесії
+          title: Baraholka Session
+        description: Непрозорий ID серверної сесії
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PendingListingResponse'
+                title: Response List Pending Listings Api V1 Admin Listings Pending
+                  Get
+        '401':
+          description: Немає валідної сесії
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Немає ролі ADMIN або обліковий запис заблоковано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiValidationErrorResponse'
+        '503':
+          description: База даних тимчасово недоступна (REL-03); повторіть запит пізніше
+          headers:
+            Retry-After:
+              description: Через скільки секунд варто повторити запит
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              example:
+                detail: База даних тимчасово недоступна. Спробуйте за кілька секунд.
+  /api/v1/admin/listings/{listing_id}/approve:
+    post:
+      tags:
+      - Moderation
+      summary: Схвалити оголошення з черги авто-модерації
+      description: Адміністратор публікує оголошення зі статусу PENDING_REVIEW (FR-021).
+        Воно стає ACTIVE і з'являється в каталозі, у журналі модерації створюється
+        запис APPROVE_LISTING, автор отримує сповіщення в Telegram.
+      operationId: approve_listing_api_v1_admin_listings__listing_id__approve_post
+      parameters:
+      - name: listing_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Listing Id
+      - name: baraholka_session
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Непрозорий ID серверної сесії
+          title: Baraholka Session
+        description: Непрозорий ID серверної сесії
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/ModerationApproveRequest'
+              - type: 'null'
+              title: Request
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationActionResponse'
+        '401':
+          description: Немає валідної сесії
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Немає ролі ADMIN або обліковий запис заблоковано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Оголошення не існує або не очікує перевірки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiValidationErrorResponse'
+        '503':
+          description: База даних тимчасово недоступна (REL-03); повторіть запит пізніше
+          headers:
+            Retry-After:
+              description: Через скільки секунд варто повторити запит
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              example:
+                detail: База даних тимчасово недоступна. Спробуйте за кілька секунд.
+  /api/v1/admin/listings/{listing_id}/reject:
+    post:
+      tags:
+      - Moderation
+      summary: Відхилити оголошення з черги авто-модерації
+      description: Адміністратор відхиляє оголошення зі статусу PENDING_REVIEW з обов'язковою
+        причиною (FR-021). Воно переходить у REMOVED_BY_MODERATOR, лишається в історії
+        автора з причиною, а в журналі модерації створюється запис REJECT_LISTING.
+        Фізичного видалення немає.
+      operationId: reject_listing_api_v1_admin_listings__listing_id__reject_post
+      parameters:
+      - name: listing_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Listing Id
+      - name: baraholka_session
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Непрозорий ID серверної сесії
+          title: Baraholka Session
+        description: Непрозорий ID серверної сесії
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationRejectRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationActionResponse'
+        '401':
+          description: Немає валідної сесії
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Немає ролі ADMIN або обліковий запис заблоковано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Оголошення не існує або не очікує перевірки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiValidationErrorResponse'
+        '503':
+          description: База даних тимчасово недоступна (REL-03); повторіть запит пізніше
+          headers:
+            Retry-After:
+              description: Через скільки секунд варто повторити запит
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              example:
+                detail: База даних тимчасово недоступна. Спробуйте за кілька секунд.
   /api/v1/admin/users/{user_id}/block:
     post:
       tags:
@@ -5260,6 +5497,13 @@ components:
           format: date-time
           title: Updated At
           description: Дата останнього оновлення
+        moderation_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Moderation Note
+          description: 'Лише для автора: «на перевірці» або причина відхилення модератором
+            (FR-021). У публічних відповідях завжди null'
         seller_rating:
           $ref: '#/components/schemas/SellerRatingSummary'
       type: object
@@ -5403,6 +5647,13 @@ components:
           format: date-time
           title: Updated At
           description: Дата останнього оновлення
+        moderation_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Moderation Note
+          description: 'Лише для автора: «на перевірці» або причина відхилення модератором
+            (FR-021). У публічних відповідях завжди null'
       type: object
       required:
       - title
@@ -5485,6 +5736,13 @@ components:
           format: date-time
           title: Updated At
           description: Дата останнього оновлення
+        moderation_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Moderation Note
+          description: 'Лише для автора: «на перевірці» або причина відхилення модератором
+            (FR-021). У публічних відповідях завжди null'
         contact:
           type: string
           title: Contact
@@ -5945,6 +6203,8 @@ components:
       type: string
       enum:
       - WITHDRAW_LISTING
+      - APPROVE_LISTING
+      - REJECT_LISTING
       - BLOCK_USER
       - UNBLOCK_USER
       - APPROVE_CATEGORY
@@ -5952,6 +6212,38 @@ components:
       title: ModerationActionType
       description: Типи дій модерації над оголошенням, користувачем і пропозицією
         категорії.
+    ModerationApproveRequest:
+      properties:
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 500
+            minLength: 5
+          - type: 'null'
+          title: Reason
+          description: Необов'язковий коментар до схвалення (є стандартний)
+          examples:
+          - Перевірено вручну, збіг хибний
+      type: object
+      title: ModerationApproveRequest
+      description: Схвалення оголошення з черги; коментар необов'язковий.
+    ModerationRejectRequest:
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 5
+          title: Reason
+          description: Причина відхилення, від 5 до 500 символів; її побачить автор
+            оголошення
+          examples:
+          - Оголошення містить контакт у тексті, вкажіть його в полі контакту
+      type: object
+      required:
+      - reason
+      title: ModerationRejectRequest
+      description: Відхилення оголошення з черги авто-модерації; причину побачить
+        автор.
     ModerationWithdrawRequest:
       properties:
         reason:
@@ -6131,6 +6423,63 @@ components:
       - message_id
       title: PeerReadResponse
       description: Позиція, до якої співрозмовник прочитав розмову (для статусу «прочитано»).
+    PendingListingResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Ідентифікатор оголошення
+        title:
+          type: string
+          title: Title
+          description: Назва
+        description:
+          type: string
+          title: Description
+          description: Опис
+        price:
+          type: number
+          title: Price
+          description: Ціна, грн
+        category_id:
+          type: string
+          format: uuid
+          title: Category Id
+          description: Категорія
+        user_id:
+          type: string
+          format: uuid
+          title: User Id
+          description: Автор оголошення
+        review_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Review Reason
+          description: Що саме спрацювало в авто-модерації (бачить лише адмін)
+        images:
+          items:
+            $ref: '#/components/schemas/ListingImageResponse'
+          type: array
+          title: Images
+          description: Фотографії оголошення
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+          description: Коли подано на публікацію
+      type: object
+      required:
+      - id
+      - title
+      - description
+      - price
+      - category_id
+      - user_id
+      - created_at
+      title: PendingListingResponse
+      description: Оголошення в черзі авто-модерації для адміністратора (FR-021).
     ProfileUpdate:
       properties:
         display_name:

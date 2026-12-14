@@ -3,7 +3,7 @@
 from typing import Protocol
 from uuid import UUID
 
-from src.domain.users import User
+from src.domain.users import User, UserRole
 
 
 class UserRepository(Protocol):
@@ -29,6 +29,9 @@ class UserRepository(Protocol):
 
     def list_blocked(self) -> list[User]:
         """Повертає заблокованих користувачів від найновішого блокування."""
+
+    def list_admins(self) -> list[User]:
+        """Повертає незаблокованих адміністраторів (для сповіщень, FR-023)."""
 
     def save(self, user: User) -> User:
         """Створює або оновлює локальний профіль."""
@@ -71,6 +74,13 @@ class InMemoryUserRepository:
         blocked = [user for user in self._users_by_id.values() if user.is_blocked]
         blocked.sort(key=lambda user: user.blocked_at or user.created_at, reverse=True)
         return blocked
+
+    def list_admins(self) -> list[User]:
+        return [
+            user
+            for user in self._users_by_id.values()
+            if user.role == UserRole.ADMIN and not user.is_blocked
+        ]
 
     def save(self, user: User) -> User:
         self._users_by_identity[(user.tenant_id, user.entra_object_id)] = user
