@@ -39,7 +39,10 @@ _URL = re.compile(
 )
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 _HANDLE = re.compile(r"(?<![\w@])@[a-z][a-z0-9_]{4,31}\b", re.IGNORECASE)
-_PHONE_CANDIDATE = re.compile(r"\+?\d[\d\s().-]{7,}\d")
+# Один номер (0XX…, 380XX…, +380XX…) з розділювачами між цифрами; не більше
+# 9 цифр після префікса, тож сусідні номери через пробіл не зливаються.
+_PHONE = re.compile(r"(?<!\d)\+?(?:380|0)(?:[\s().-]{0,2}\d){9}(?!\d)")
+_URL_HOST = re.compile(r"^(?:[a-z][a-z0-9+.-]*://)?(?:[^/?#@]*@)?([^/?#:]*)")
 _REPEATED = re.compile(r"(.)\1{7,}")
 
 
@@ -158,18 +161,19 @@ def find_stop_words(
 
 
 def _is_allowed_host(match: str, allowed_hosts: tuple[str, ...]) -> bool:
-    lowered = match.lower()
-    return any(host in lowered for host in allowed_hosts)
+    """Порівнює саме ім'я хоста (а не весь рядок): дозволений домен або піддомен."""
+    found = _URL_HOST.match(match.strip().lower())
+    hostname = found.group(1).rstrip(".") if found else ""
+    if hostname.startswith("www."):
+        hostname = hostname[4:]
+    return any(
+        hostname == host or hostname.endswith(f".{host}") for host in allowed_hosts
+    )
 
 
 def _phone_numbers(text: str) -> list[str]:
     """Телефони у форматах 0XX…, 380XX…, +380XX… з будь-якими розділювачами."""
-    found = []
-    for candidate in _PHONE_CANDIDATE.findall(text):
-        digits = re.sub(r"\D", "", candidate)
-        if re.fullmatch(r"(?:380|0)\d{9}", digits):
-            found.append(candidate.strip())
-    return found
+    return [item.group(0).strip() for item in _PHONE.finditer(text)]
 
 
 def find_spam(
@@ -212,7 +216,10 @@ def find_spam(
 
 def content_fingerprint(title: str, description: str) -> str | None:
     """Відбиток змісту для пошуку дублікатів; None для надто короткого тексту."""
-    joined = "".join(tokenize(f"{title} {description}"))
+    # Цифри зберігаємо: «iPhone 13 128GB» і «iPhone 14 256GB» — різні товари.
+    folded = unicodedata.normalize("NFKC", f"{title} {description}").casefold()
+    folded = folded.replace("ё", "е").translate(_APOSTROPHES)
+    joined = re.sub(r"[\W_]+", "", folded)
     if len(joined) < _FINGERPRINT_MIN_LENGTH:
         return None
     return hashlib.sha256(joined.encode("utf-8")).hexdigest()

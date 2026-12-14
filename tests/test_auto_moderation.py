@@ -306,3 +306,45 @@ def test_settings_can_disable(monkeypatch):
     """[FR-023] Аварійний вимикач працює."""
     monkeypatch.setenv("AUTO_MODERATION_ENABLED", "false")
     assert AutoModerationSettings.from_env().enabled is False
+
+
+def test_allowlist_matches_hostname_not_substring():
+    """[TP-059] [FR-023] Чужий домен зі «вшитою» назвою нашого не проходить."""
+    for link in (
+        "https://baraholka-naukma.app.evil.com/x",
+        "https://evil.example/baraholka-naukma.app",
+        "evil-baraholka-naukma.app/promo",
+    ):
+        assert "spam:link" in codes("Ноутбук", f"детальніше {link}"), link
+
+
+def test_allowlist_accepts_own_domain_subdomain_and_port():
+    """[TP-059] [FR-023] Власний домен, його піддомен і www не вважаються спамом."""
+    for link in (
+        "https://baraholka-naukma.app/listings/1",
+        "https://www.baraholka-naukma.app/",
+        "https://m.baraholka-naukma.app/x",
+        "http://baraholka-naukma.app:8080/x",
+    ):
+        assert codes("Ноутбук", f"див. {link}") == [], link
+
+
+def test_adjacent_phone_numbers_are_both_detected():
+    """[TP-059] [FR-023] [SEC-002] Два номери через пробіл не зливаються в один."""
+    assert "spam:contact" in codes("Книга", "0501234567 0671234567")
+    from src.domain.auto_moderation import _phone_numbers
+
+    assert len(_phone_numbers("0501234567 0671234567")) == 2
+
+
+def test_fingerprint_keeps_numbers_so_variants_are_not_duplicates():
+    """[TP-059] [FR-023] Моделі й обсяги, що відрізняються цифрами, не дублікати."""
+    description = "Стан ідеальний, повний комплект, гарантія магазину."
+    first = content_fingerprint("iPhone 13 128GB", description)
+    second = content_fingerprint("iPhone 14 256GB", description)
+    assert first is not None and second is not None and first != second
+
+
+def test_userinfo_trick_in_link_is_still_held():
+    """[TP-059] [FR-023] «домен@чужий-хост» не проходить (вважається контактом)."""
+    assert codes("Ноутбук", "https://baraholka-naukma.app@evil.com/") != []
