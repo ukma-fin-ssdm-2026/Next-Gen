@@ -273,7 +273,7 @@ class ListingRow(Base):
         nullable=False,
         default="ACTIVE",
     )
-    # Авто-модерація (FR-021): причина затримки/відхилення та відбиток змісту
+    # Авто-модерація (FR-023): причина затримки/відхилення та відбиток змісту
     # для швидкого пошуку дублікатів.
     review_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     content_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -531,10 +531,11 @@ class MessageReportRow(Base):
     conversation_id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), nullable=False
     )
-    reporter_id: Mapped[uuid.UUID] = mapped_column(
+    # NULL — автоматичне позначення системою (reason=AUTO).
+    reporter_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("users.user_id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
     )
     reported_user_id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True),

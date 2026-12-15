@@ -489,6 +489,7 @@ function Thread({ conversation, onError, onNotice }: { conversation: ChatConvers
         <textarea ref={composer} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} maxLength={MESSAGE_MAX} rows={1} placeholder="Напишіть повідомлення…" aria-label="Повідомлення" />
         <button className="button button-primary" type="submit" disabled={sending || !text.trim()}>Надіслати</button>
       </form>
+      <p className="chat-privacy-note">Повідомлення автоматично перевіряються на шахрайство та розсилки. <Link to="/privacy#auto-moderation">Докладніше</Link></p>
     </div>
   );
 }

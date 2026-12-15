@@ -1,4 +1,4 @@
-"""Авто-модерація оголошень (FR-021): статус PENDING_REVIEW, причина, відбиток змісту.
+"""Авто-модерація оголошень (FR-023): статус PENDING_REVIEW, причина, відбиток змісту.
 
 Revision ID: 0015_listing_auto_moderation
 Revises: 0014_auth_sessions_oidc_flows

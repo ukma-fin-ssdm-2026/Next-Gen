@@ -34,6 +34,7 @@ REASON_LABELS = {
     MessageReportReason.FRAUD: "шахрайство",
     MessageReportReason.ABUSE: "образи",
     MessageReportReason.OTHER: "інше",
+    MessageReportReason.AUTO: "автоматична перевірка",
 }
 
 
@@ -75,6 +76,8 @@ class MessageReportService:
         """
         if actor is None:
             raise ListingUnauthorizedError("Потрібна ідентифікація користувача")
+        if reason == MessageReportReason.AUTO:
+            raise InvalidComplaintError("Причина AUTO зарезервована за системою")
         conversation = self._conversations.get(conversation_id)
         if conversation is None or not conversation.has_participant(actor.user_id):
             raise ConversationNotFoundError("Повідомлення не знайдено")
@@ -151,7 +154,11 @@ class MessageReportService:
         return self._reports.save(report)
 
     def view(self, report: MessageReport) -> MessageReportView:
-        reporter = self._users.get_by_id(report.reporter_id)
+        reporter = (
+            self._users.get_by_id(report.reporter_id)
+            if report.reporter_id is not None
+            else None
+        )
         reported = self._users.get_by_id(report.reported_user_id)
         return MessageReportView(
             report=report,

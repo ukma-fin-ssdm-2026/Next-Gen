@@ -23,7 +23,9 @@ class MessageReportRepository(Protocol):
 
     def save(self, report: MessageReport) -> MessageReport: ...
 
-    def find(self, message_id: UUID, reporter_id: UUID) -> MessageReport | None: ...
+    def find(
+        self, message_id: UUID, reporter_id: UUID | None
+    ) -> MessageReport | None: ...
 
     def list_all(
         self, status: MessageReportStatus | None = None
@@ -47,7 +49,7 @@ class InMemoryMessageReportRepository:
         self._items[report.id] = report
         return report
 
-    def find(self, message_id: UUID, reporter_id: UUID) -> MessageReport | None:
+    def find(self, message_id: UUID, reporter_id: UUID | None) -> MessageReport | None:
         for item in self._items.values():
             if item.message_id == message_id and item.reporter_id == reporter_id:
                 return item
@@ -84,10 +86,14 @@ class PostgresMessageReportRepository:
         self._session.flush()
         return message_report_row_to_domain(row)
 
-    def find(self, message_id: UUID, reporter_id: UUID) -> MessageReport | None:
+    def find(self, message_id: UUID, reporter_id: UUID | None) -> MessageReport | None:
+        reporter_filter = (
+            MessageReportRow.reporter_id.is_(None)
+            if reporter_id is None
+            else MessageReportRow.reporter_id == reporter_id
+        )
         stmt = select(MessageReportRow).where(
-            MessageReportRow.message_id == message_id,
-            MessageReportRow.reporter_id == reporter_id,
+            MessageReportRow.message_id == message_id, reporter_filter
         )
         row = self._session.execute(stmt).scalar_one_or_none()
         return message_report_row_to_domain(row) if row else None
